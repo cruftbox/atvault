@@ -8,7 +8,9 @@
 #
 # Usage: scripts/probe-scope.sh [label]
 AS="https://spaces-alpha.host.bsky.network"
-SCOPE='atproto transition:generic space:blog.brookie.vault.space?collection=blog.brookie.vault.document&manage=create&manage=update'
+# Read from the hosted client document rather than repeated here, because a
+# probe of a scope the plugin no longer asks for is worse than no probe at all.
+SCOPE=$(python3 -c "import json;print(json.load(open('$(dirname "$0")/../public/client-metadata.json'))['scope'])")
 ENC=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$SCOPE")
 CID="http://localhost/?redirect_uri=http%3A%2F%2F127.0.0.1%3A8765%2Fcallback.html&scope=$ENC"
 CIDE=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$CID")
