@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest'
+import { loopback, SCOPE } from '../src/auth/config'
+
+describe('loopback client identity', () => {
+  const id = loopback(8765)
+
+  it('uses the localhost origin the spec reserves for development', () => {
+    expect(id.clientId.startsWith('http://localhost/?')).toBe(true)
+  })
+
+  it('redirects to a loopback IP, since "localhost" is not permitted there', () => {
+    expect(id.redirectUri).toBe('http://127.0.0.1:8765/callback.html')
+  })
+
+  it('declares the redirect and scope inside the client_id, as the AS reads them from there', () => {
+    const params = new URLSearchParams(id.clientId.split('?')[1])
+    expect(params.get('redirect_uri')).toBe(id.redirectUri)
+    expect(params.get('scope')).toBe(SCOPE)
+  })
+
+  it('carries the port through', () => {
+    expect(loopback(3000).redirectUri).toContain(':3000/')
+  })
+})
+
+describe('space scope', () => {
+  it('is keyed by space type, which is what makes the type the consent boundary', async () => {
+    const { SPACE_SCOPE } = await import('../src/auth/config')
+    const { SPACE_TYPE } = await import('../src/model/nsids')
+    expect(SPACE_SCOPE.startsWith(`space:${SPACE_TYPE}?`)).toBe(true)
+  })
+
+  it('names the collection, because the default comes from a declaration the server resolves', async () => {
+    const { SPACE_SCOPE } = await import('../src/auth/config')
+    const { NSID_DOCUMENT } = await import('../src/model/nsids')
+    expect(params(SPACE_SCOPE).get('collection')).toBe(NSID_DOCUMENT)
+  })
+
+  it('asks to create and update spaces, without which no vault can be made or shared', async () => {
+    const { SPACE_SCOPE } = await import('../src/auth/config')
+    expect(params(SPACE_SCOPE).getAll('manage')).toEqual(['create', 'update'])
+  })
+
+  it('leaves authority unset so it defaults to the user\'s own DID', async () => {
+    const { SPACE_SCOPE } = await import('../src/auth/config')
+    // `authority=*` would reach spaces anchored on anyone and earns a warning
+    // on the consent screen. A personal vault has no use for it.
+    expect(params(SPACE_SCOPE).has('authority')).toBe(false)
+  })
+
+  it('uses no wildcards for action or manage, which the grammar does not define', async () => {
+    const { SPACE_SCOPE } = await import('../src/auth/config')
+    const allowed = new Set(['read_self', 'read', 'create', 'update', 'delete'])
+    for (const a of params(SPACE_SCOPE).getAll('action')) expect(allowed.has(a)).toBe(true)
+    for (const m of params(SPACE_SCOPE).getAll('manage')) {
+      expect(['create', 'update', 'delete']).toContain(m)
+    }
+    expect(SPACE_SCOPE).not.toContain('=*')
+  })
+
+  it('declares the same scope in the client identity, or the server refuses it', async () => {
+    const { SCOPE, loopback } = await import('../src/auth/config')
+    expect(new URL(loopback(8765).clientId).searchParams.get('scope')).toBe(SCOPE)
+  })
+})
+
+describe('lexicons', () => {
+  it('declares a space type, whose name is what a consent screen can show', async () => {
+    // Read through the same map the plugin publishes from, so a rename cannot
+    // leave the code and the schemas pointing at different NSIDs.
+    const { LEXICONS } = await import('../src/model/lexicons')
+    const { SPACE_TYPE, NSID_DOCUMENT } = await import('../src/model/nsids')
+    const dec = LEXICONS[SPACE_TYPE] as any
+    expect(dec.id).toBe(SPACE_TYPE)
+    expect(dec.defs.main.type).toBe('space')
+    expect(dec.defs.main.name.length).toBeGreaterThan(0)
+    expect(dec.defs.main.collections).toContain(NSID_DOCUMENT)
+  })
+
+  it('declares the document record under the id the plugin writes', async () => {
+    const { LEXICONS } = await import('../src/model/lexicons')
+    const { NSID_DOCUMENT } = await import('../src/model/nsids')
+    const rec = LEXICONS[NSID_DOCUMENT] as any
+    expect(rec.id).toBe(NSID_DOCUMENT)
+    expect(rec.defs.main.type).toBe('record')
+    expect(rec.defs.main.record.required).toContain('path')
+  })
+
+  it('keeps the hosted client metadata in step with the code', async () => {
+    const fs = await import('node:fs')
+    const url = new URL('../public/client-metadata.json', import.meta.url)
+    const meta = JSON.parse(fs.readFileSync(url, 'utf8'))
+    const { SCOPE } = await import('../src/auth/config')
+    expect(meta.scope).toBe(SCOPE)
+  })
+})
+
+function params(scope: string): URLSearchParams {
+  return new URLSearchParams(scope.split('?')[1] ?? '')
+}
+
+describe('lexicon resolution', () => {
+  it('derives the authority domain the way a resolver does', async () => {
+    const { lexiconAuthorityDomain } = await import('../src/model/lexicons')
+    // Drop the final segment, reverse the rest.
+    expect(lexiconAuthorityDomain('blog.brookie.vault.space')).toBe('vault.brookie.blog')
+    expect(lexiconAuthorityDomain('blog.brookie.vault.document')).toBe('vault.brookie.blog')
+    expect(lexiconAuthorityDomain('com.atmoboards.forum')).toBe('atmoboards.com')
+  })
+
+  it('names the exact DNS record a resolver looks for', async () => {
+    const { requiredDnsRecord } = await import('../src/model/lexicons')
+    expect(requiredDnsRecord('blog.brookie.vault.space', 'did:plc:abc')).toEqual({
+      name: '_lexicon.vault.brookie.blog',
+      type: 'TXT',
+      value: 'did=did:plc:abc',
+    })
+  })
+
+  it('publishes every schema under one authority, as the spec requires', async () => {
+    const { LEXICONS, lexiconAuthorityDomain } = await import('../src/model/lexicons')
+    const domains = new Set(Object.keys(LEXICONS).map(lexiconAuthorityDomain))
+    expect(domains.size).toBe(1)
+  })
+})

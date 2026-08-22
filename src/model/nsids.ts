@@ -1,0 +1,29 @@
+/**
+ * Reverse-DNS authority for every lexicon this project defines, derived from
+ * `vault.brookie.blog`.
+ *
+ * Temporary. It is also load-bearing in a way a name usually is not: records are
+ * written under it, and changing it orphans every record already written, with
+ * no migration path. Anything published under the previous authority is already
+ * unreachable.
+ *
+ * Resolution starts at DNS — `_lexicon.vault.brookie.blog` must carry a
+ * `did=` TXT record pointing at the repo holding these schemas.
+ */
+const AUTHORITY = 'blog.brookie.vault'
+
+export const NSID_DOCUMENT = `${AUTHORITY}.document` as const
+
+/** Reserved for v0.2, when relationships stop being Markdown-only syntax. */
+export const NSID_LINK = `${AUTHORITY}.link` as const
+
+/**
+ * The space *type* — ours, not a protocol constant. It declares what kind of
+ * space this is, and it is the OAuth consent boundary: users grant access "to
+ * your atvault vaults", by type, rather than space by space.
+ *
+ * Not to be confused with `com.atproto.simplespace`, which is the space
+ * *management* implementation every PDS must support. Using that for creation
+ * and membership is what saves us from operating a space service.
+ */
+export const SPACE_TYPE = `${AUTHORITY}.space` as const

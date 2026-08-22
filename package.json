@@ -1,0 +1,28 @@
+{
+  "name": "atvault",
+  "version": "0.0.1",
+  "description": "Open an atproto Space as an Obsidian vault.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.24.0",
+    "obsidian": "latest",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0"
+  },
+  "dependencies": {
+    "@atcute/atproto": "^4.0.4",
+    "@atcute/client": "^5.1.1",
+    "@atcute/identity-resolver": "^2.0.1",
+    "@atcute/oauth-browser-client": "^5.0.0",
+    "node-diff3": "^3.1.2"
+  }
+}

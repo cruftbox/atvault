@@ -1,0 +1,19 @@
+{
+  "client_id": "https://vault.brookie.blog/oauth/client-metadata.json",
+  "client_name": "atvault",
+  "client_uri": "https://vault.brookie.blog",
+  "redirect_uris": [
+    "https://vault.brookie.blog/oauth/callback"
+  ],
+  "scope": "atproto transition:generic space:blog.brookie.vault.space?collection=blog.brookie.vault.document&manage=create&manage=update",
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "token_endpoint_auth_method": "none",
+  "application_type": "native",
+  "dpop_bound_access_tokens": true
+}

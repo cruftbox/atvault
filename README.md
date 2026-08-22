@@ -1,0 +1,216 @@
+# atvault
+
+Your notes live in an atproto Space. Obsidian is one client for it.
+
+## The idea
+
+Obsidian has a vault. Notion has a workspace. Apple has Notes. They are all the
+same idea: a place where your stuff lives, owned by the app. A Space makes that
+a protocol-level primitive instead — your stuff lives in your Space, and apps are
+just places you go to work with it.
+
+A note is a record. `Books/The Dispossessed.md` is not a file; it is a record
+whose `path` field happens to look like one. Folders are a projection of those
+strings, which is why the protocol never has to know what a folder is.
+
+## Status
+
+The sync core is built and tested. There is no network backend yet, so the
+plugin loads inert and reports "not connected".
+
+| Layer | State |
+|---|---|
+| Three-way merge | done |
+| Reconciler (rename, delete, conflict, fork) | done |
+| Sync engine over a backend port | done |
+| Debounced batching write queue | done |
+| `VaultSession` over vault, backend and host ports | done |
+| Obsidian vault adapter and plugin entry | done |
+| `PublicRepoBackend` over `com.atproto.repo.*` | done, untested against a live PDS |
+| OAuth via `@atcute/oauth-browser-client` | done, untested against a live PDS |
+| `SpacesBackend` over `com.atproto.space.*` | done, untested against a live PDS |
+| Attachments as blobs | done, untested against a live PDS |
+| Lazy fetch for large attachments | done, untested against a live PDS |
+| Inline-to-blob spill for large text | schema only |
+| Mount points, migration, sync-state UI | not started |
+
+`npm test` · `npm run build` · `npm run dev`
+
+## Decisions
+
+Recorded because they were expensive to reach and cheap to forget.
+
+**Substrate.** atproto Spaces. The space *type* is ours (`blog.brookie.vault.space`) and
+is the OAuth consent boundary; `com.atproto.simplespace` is the separate
+*management* implementation every PDS must support, which is what saves us from
+operating a space service. Policy is `member-list`, app access `open`. Everything sits behind a
+`SpaceBackend` port with two implementations: plain public repo records, which
+work on any PDS today and are world-readable, and Spaces, which are alpha and
+gated. "Anyone can use it daily" is only true today via the first one.
+
+**Shape.** Four seams, and everything is arranged around them. `VaultPort` is
+the working copy, `SpaceBackend` is the Space, `SessionHost` is whatever is
+hosting the plugin, and `StateStore` is where sync state sleeps. `VaultSession`
+sits above all four and holds the decisions — when to sync, what a vault event
+means, which deferred attachments an opened note needs. Obsidian is an adapter
+on the other side of it, which is why the sync rules can be tested without
+launching Obsidian, and why the plugin entry point holds no policy.
+
+**Identity.** A document is a TID, minted once, forever. `path` is a mutable
+field. This is what makes a rename a one-field update rather than a
+delete-and-recreate that severs every link pointing at the note.
+
+**Ownership.** One author per document. Records inside a space are addressed
+`…/{authorDid}/{collection}/{rkey}`, so there is no shared mutable document —
+only mine and yours. Shared spaces therefore project as per-author subtrees, and
+two people cannot edit one file. Co-editing is deferred, deliberately: merging
+concurrent divergent text reconstructed from whole-file diffs is where projects
+of this shape go to die.
+
+**Canonicity.** Both sides are authoritative between syncs. Obsidian's vault
+adapter is not a pluggable extension point, so a plugin cannot back a `TFile`
+with a remote record — the local folder is a real working copy and this is a
+reconciler, not a replicator.
+
+**Attachments.** Any file that is not Markdown is bytes in a blob, and its
+identity is that blob's CID — CIDv1, raw, sha-256, which the plugin computes
+locally so an unchanged image is recognised without downloading it. Two versions
+of an image are simply two images, so a conflict keeps both rather than merging.
+
+**Large attachments wait.** Anything over 5 MB is recorded but not downloaded
+on first sync, so a vault full of video does not hold up a fresh client. An
+absent deferred file is never treated as a deletion to propagate or a file to
+restore — its absence was our decision, not the user's. Opening a note fetches
+the attachments that note actually references, since otherwise a deferred image
+is simply a broken embed.
+
+**Enumeration is cheap; downloading is not.** Neither backend offers a usable
+operation log — a public repo has none without parsing CAR diffs, and a space's
+`getLatestCommit` only says whether the revision moved. So any change means
+re-deriving from a full enumeration. That is fine as long as enumeration does
+not mean *downloading*: `com.atproto.space.listRecords` with `excludeValues`
+returns rkey and CID only, and a CID that still matches what we hold proves the
+body on disk is current. Only documents whose CID moved are fetched, one at a
+time. A public repo has no metadata-only listing, so it pays for the full
+listing and the engine falls back.
+
+**Re-deriving is cheap on both sides.** A moved revision means re-deriving from
+a full enumeration, and that is only affordable if neither side of it walks
+everything. The remote side already had the answer: `listRecords` with
+`excludeValues` returns rkey and CID only, and a matching CID proves the body on
+disk is current. The local side needed the same trick, so each document records
+the mtime and size it had the last time we confirmed it matched the Space. A file
+sitting where we left it is not read, and an attachment sitting where we left it
+is not hashed. The stat is written only after a read that *agreed* with the
+stored content, so it can never claim a file is unchanged without having once
+compared it — and it is ignored outright for a file Obsidian has told us changed,
+where the whole premise is that it did.
+
+**The cursor never fast-forwards past our own writes.** Writes flush after the
+pull that staged them, so publishing anything leaves the cursor one revision
+behind and the next poll re-derives once before catching up. Adopting the
+revision our own commit produced would be adopting one that may also contain
+another device's write, landed between our read and our commit — and we would
+never look at it again. Spaces have no compare-and-swap to rule that out. One
+extra re-derivation is the price of never skipping someone else's edit.
+
+**Startup scans, rather than trusting an accident.** Obsidian replays `create`
+for every existing file when a vault loads, which used to be the only thing
+catching a note edited in another app while Obsidian was closed — at the cost of
+marking a whole vault dirty on every launch. Events are now registered inside
+`onLayoutReady`, and startup runs an explicit scan instead: same coverage, and
+with recorded mtimes it reads nothing at all when nothing changed. Like every
+other path, it cannot delete — a file that is merely absent is still not
+evidence.
+
+**Writes are batched.** Reconciliation runs one document at a time, but
+committing one document at a time would publish a 4,000-note vault as 4,000
+signed commits — straight into a rate limit, and 4,000 repo revisions that make
+every other client re-sync. Writes staged during an operation go out in batches
+of 100.
+
+**One operation at a time.** Reconciliation reads the world, decides, then
+writes. Two runs overlapping both see "this file is untracked" and both publish
+it, giving one document two records — a poll firing during a connect-triggered
+sync is enough. Every entry point is serialised.
+
+**Conflicts.** Three-way merge against the content at the last synced CID, which
+is why `baseContent` is kept on disk. Non-overlapping edits merge silently. True
+overlap keeps both versions as real files, both pushed to the Space, and the
+local one stays at its original path because the user may be typing into that
+buffer right now. Conflict markers are never written into a note.
+
+**Deletion.** A delete propagates only when a live vault event was observed. A
+file being absent during a scan is not evidence of deletion — it is equally
+consistent with a half-finished sync or an unmounted folder. Inferring deletion
+from absence is how a sync tool empties someone's Space. Deletes are tombstoned
+for 30 days.
+
+**Read-only spaces.** Permissions are read/write only, and Obsidian has no
+read-only mode. Editing a note in a space you cannot write to forks it: the file
+stops tracking the remote and becomes yours. We never revert someone's typing.
+
+**Space scope.** `space:blog.brookie.vault.space?collection=blog.brookie.vault.document&manage=create&manage=update`.
+The omissions are the point: `authority` defaults to `self` (the user's own DID,
+which is what a personal vault is — `authority=*` reaches spaces anchored on
+anyone and earns a consent-screen warning), `skey` already defaults to `*`, and
+omitting `action` grants read/create/update/delete. Neither `action` nor `manage`
+has a wildcard value in the grammar. `collection` must be named, since its
+default is resolved from the space type declaration at grant time.
+
+**OAuth is a dependency, not ours.** `@atcute/oauth-browser-client` handles DPoP
+proofs, PKCE, PAR, nonce handshakes and refresh. That is specified,
+security-critical code, and a hand-rolled copy would be a liability we owned
+forever. It was chosen over `@atproto/oauth-client-browser`, which drags in
+`core-js`, IndexedDB and a page-navigation redirect flow that a plugin cannot
+perform. atcute has no fetch override, so every endpoint it touches must send
+permissive CORS — it is built around that, resolving handles through an XRPC
+resolver rather than DNS or a well-known file on the user's own domain.
+
+**Auth flow.** A plugin has no URL to be redirected to, and mobile has no Node
+and so cannot open a loopback port. So authorization lands on a static page we
+host, which forwards the fragment to `obsidian://atvault-auth`. The sign-in page
+opens in the system browser; Obsidian's own window never navigates away from the
+vault.
+
+**Platform.** No Node, anywhere. Obsidian mobile has no Node or Electron runtime
+and any call into them crashes the plugin, so `@atproto/oauth-client-node` is out
+and the transport is `requestUrl`. esbuild is set to `platform: browser` so an
+accidental `node:crypto` import is a build error rather than a crash on someone's
+phone.
+
+**Privacy.** Spaces give access control, not confidentiality — data in a space is
+not encrypted, and the host and space authority can read it. This gets stated
+plainly in the UI, not buried in docs. No client-side encryption: it is precisely
+the thing that would make a Space unreadable to every other client, which is the
+whole point of using one.
+
+## Open
+
+- Records are published under `blog.brookie.vault.*`, which assumes control of
+  `vault.brookie.blog` and a `_lexicon` DNS TXT record on it. Nothing resolves lexicons
+  yet, so this is not blocking, but it will be before anyone else's client can
+  read the Space.
+- **Nothing has touched a live PDS yet.** Every network path is covered by tests
+  against a fake agent, which proves the request shapes and nothing about
+  whether a real server accepts them.
+- **`vault.brookie.blog` has to actually exist.** Two separate things need it:
+  - `public/client-metadata.json` and `public/callback.html`, for production
+    sign-in. The loopback development client avoids this.
+  - **The space type declaration.** `blog.brookie.vault.space` must resolve to the
+    Lexicon in `lexicons/`, via a `_lexicon` DNS TXT record on `vault.brookie.blog`.
+    A consent screen renders a `space:` scope using the declaration's `name`, so
+    until it resolves there may be nothing user-legible to show, and the space
+    permission can be absent from the consent screen entirely.
+- **Spaces have no compare-and-swap at all** — `com.atproto.space.applyWrites`
+  takes no `swapCommit` and `space.putRecord` takes no `swapRecord`. The server
+  will not refuse a write landing on top of one it never showed us. The
+  never-clobber property therefore comes from ordering — the engine pulls
+  immediately before it flushes — not from the protocol. A remote write landing
+  inside that window is overwritten. Since documents are author-scoped, that
+  means one person writing from two devices in the same second.
+- The public-repo backend *does* have CAS, via `swapCommit` on the whole batch.
+  An unrelated concurrent write fails the batch; safe but coarse.
+- Blobs referenced by space records are fetched via `com.atproto.space.getBlob`
+  with a space credential, so permissioned attachments do work. Orphaned blobs
+  have no GC; local refcounting plus a known leak is the plan.

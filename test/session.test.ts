@@ -1,0 +1,303 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { MemoryBackend } from '../src/backend/memory'
+import { EAGER_BLOB_LIMIT } from '../src/model/document'
+import { FakeVault } from '../src/platform/vault'
+import { VaultSession, type SessionHost } from '../src/session'
+import { emptyState, type SyncState } from '../src/sync/state'
+
+const now = () => new Date('2026-08-22T06:00:00.000Z')
+const huge = new Uint8Array(EAGER_BLOB_LIMIT + 1024).fill(9)
+
+/**
+ * Everything the session asks of its host, satisfied by four closures — which is
+ * the point of the port. None of this needs Obsidian.
+ */
+function fakeHost() {
+  const notices: { severity: string; message: string }[] = []
+  const saved: SyncState[] = []
+  const timers: { ms: number; fn: () => void }[] = []
+  let status = ''
+
+  const host: SessionHost = {
+    notice: (severity, message) => { notices.push({ severity, message }) },
+    status: (text) => { status = text },
+    every: (ms, fn) => {
+      const timer = { ms, fn }
+      timers.push(timer)
+      return () => { timers.splice(timers.indexOf(timer), 1) }
+    },
+    save: async (state) => { saved.push(structuredClone(state)) },
+  }
+
+  return { host, notices, saved, timers, statusText: () => status }
+}
+
+/** A host that persists into a shared array, for resuming across sessions. */
+function hostSaving(saved: SyncState[]): SessionHost {
+  const h = fakeHost().host
+  return { ...h, save: async (state) => { saved.push(structuredClone(state)) } }
+}
+
+const options = { device: 'laptop', idleMs: 10, pollMs: 1000, now }
+
+describe('VaultSession — vault events', () => {
+  let space: MemoryBackend
+  let vault: FakeVault
+  let h: ReturnType<typeof fakeHost>
+  let session: VaultSession
+
+  beforeEach(() => {
+    space = new MemoryBackend()
+    vault = new FakeVault({ 'note.md': 'hello' })
+    h = fakeHost()
+    session = new VaultSession(vault, space, h.host, options)
+  })
+
+  it('publishes a touched file once the queue flushes', async () => {
+    session.touch('note.md')
+    await session.flush()
+
+    expect(space.listSync().map((d) => d.record.path)).toEqual(['note.md'])
+  })
+
+  it('carries a rename to the Space as a path update, not a new document', async () => {
+    await session.fullSync()
+    const rkeyBefore = space.listSync()[0]!.rkey
+
+    await vault.move('note.md', 'Notes/note.md')
+    await session.renamed('note.md', 'Notes/note.md')
+
+    expect(space.listSync()).toHaveLength(1)
+    expect(space.listSync()[0]!.rkey).toBe(rkeyBefore)
+    expect(space.listSync()[0]!.record.path).toBe('Notes/note.md')
+  })
+
+  it('propagates a delete it was told about', async () => {
+    await session.fullSync()
+    await vault.delete('note.md')
+    await session.deleted('note.md')
+
+    expect(space.listSync()).toEqual([])
+  })
+
+  it('polls on the interval it was given, and stops on dispose', async () => {
+    session.start()
+    expect(h.timers).toHaveLength(1)
+    expect(h.timers[0]!.ms).toBe(1000)
+
+    await session.dispose()
+    expect(h.timers).toEqual([])
+  })
+
+  it('reports a sync failure as offline rather than throwing', async () => {
+    const broken = new MemoryBackend()
+    broken.pull = async () => { throw new Error('network is down') }
+    const offline = new VaultSession(vault, broken, h.host, options)
+
+    await offline.sync()
+
+    expect(h.statusText()).toBe('atvault: offline')
+  })
+})
+
+describe('VaultSession — sync state', () => {
+  it('saves after every operation, with nobody having to remember to', async () => {
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'note.md': 'hello' })
+    const h = fakeHost()
+    const session = new VaultSession(vault, space, h.host, options)
+
+    await session.fullSync()
+
+    const last = h.saved.at(-1)!
+    expect(Object.values(last.docs).map((d) => d.path)).toEqual(['note.md'])
+    // The merge base is what makes the next concurrent edit a merge rather than
+    // a conflict, so it has to survive a restart.
+    expect(Object.values(last.docs)[0]!.baseContent).toBe('hello')
+  })
+
+  it('resumes from saved state instead of republishing the vault', async () => {
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'note.md': 'hello' })
+    const first = fakeHost()
+
+    await new VaultSession(vault, space, first.host, options).fullSync()
+    const carried = first.saved.at(-1)!
+
+    const second = fakeHost()
+    const resumed = new VaultSession(vault, space, second.host, options, carried)
+    await resumed.fullSync()
+
+    expect(space.listSync()).toHaveLength(1)
+  })
+
+  it('starting from empty state adopts what is already published', async () => {
+    const space = new MemoryBackend()
+    const laptop = new FakeVault({ 'note.md': 'hello' })
+    await new VaultSession(laptop, space, fakeHost().host, options).fullSync()
+
+    const phone = new FakeVault()
+    const h = fakeHost()
+    await new VaultSession(phone, space, h.host, options, emptyState()).fullSync()
+
+    expect(await phone.read('note.md')).toBe('hello')
+    expect(space.listSync()).toHaveLength(1)
+  })
+})
+
+describe('VaultSession — resuming after Obsidian was closed', () => {
+  async function closedAndReopened(mutate: (vault: FakeVault) => Promise<void>) {
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'note.md': 'hello', 'other.md': 'unchanged' })
+    const saved: SyncState[] = []
+    // Publish the vault, then settle: a second pass records a stat for every
+    // document, which is the state a real second launch resumes from.
+    const seed = new VaultSession(vault, space, hostSaving(saved), options)
+    await seed.fullSync()
+    await seed.sync()
+
+    await mutate(vault)
+
+    const h = fakeHost()
+    const reopened = new VaultSession(vault, space, h.host, options, saved.at(-1)!)
+    await reopened.resume()
+    return { space, vault, reopened, h }
+  }
+
+  it('publishes a note edited in another app while it was closed', async () => {
+    // No vault event ever fires for this, so nothing else would notice.
+    const { space } = await closedAndReopened(async (v) => v.write('note.md', 'edited elsewhere'))
+
+    expect(space.listSync().find((d) => d.record.path === 'note.md')!.record.content)
+      .toBe('edited elsewhere')
+  })
+
+  it('publishes a note added while it was closed', async () => {
+    const { space } = await closedAndReopened(async (v) => v.write('new.md', 'brand new'))
+
+    expect(space.listSync().map((d) => d.record.path).sort())
+      .toEqual(['new.md', 'note.md', 'other.md'])
+  })
+
+  it('does not treat a file missing at startup as a deletion', async () => {
+    // Absence is not evidence: an unmounted folder looks exactly like this.
+    const { space } = await closedAndReopened(async (v) => v.delete('other.md'))
+
+    expect(space.listSync().map((d) => d.record.path).sort()).toEqual(['note.md', 'other.md'])
+  })
+
+  it('reads nothing when nothing changed while it was closed', async () => {
+    class CountingVault extends FakeVault {
+      reads = 0
+      override async readBinary(path: string) { this.reads++; return super.readBinary(path) }
+    }
+    const space = new MemoryBackend()
+    const vault = new CountingVault({ 'note.md': 'hello', 'other.md': 'unchanged' })
+    const saved: SyncState[] = []
+    const seed = new VaultSession(vault, space, hostSaving(saved), options)
+    await seed.fullSync()
+    await seed.sync()
+
+    vault.reads = 0
+    await new VaultSession(vault, space, hostSaving(saved), options, saved.at(-1)!).resume()
+
+    expect(vault.reads).toBe(0)
+  })
+})
+
+describe('VaultSession — opening a note fetches what it embeds', () => {
+  let space: MemoryBackend
+  let phone: FakeVault
+  let h: ReturnType<typeof fakeHost>
+  let session: VaultSession
+
+  beforeEach(async () => {
+    space = new MemoryBackend()
+    const laptop = new FakeVault({
+      'note.md': 'see ![[Video/big.mp4]]',
+      'other.md': 'no embeds here',
+      'Video/big.mp4': huge,
+      'Video/unused.mp4': huge,
+    })
+    await new VaultSession(laptop, space, fakeHost().host, options).fullSync()
+
+    phone = new FakeVault()
+    h = fakeHost()
+    session = new VaultSession(phone, space, h.host, options)
+    await session.fullSync()
+  })
+
+  it('leaves large attachments on the shelf until asked', () => {
+    expect(session.pendingAttachments().map((d) => d.path).sort())
+      .toEqual(['Video/big.mp4', 'Video/unused.mp4'])
+    expect(phone.files.has('Video/big.mp4')).toBe(false)
+  })
+
+  it('fetches only what the opened note embeds', async () => {
+    await session.opened('note.md', async () => phone.read('note.md'))
+
+    expect(phone.files.has('Video/big.mp4')).toBe(true)
+    expect(phone.files.has('Video/unused.mp4')).toBe(false)
+    expect(session.pendingAttachments().map((d) => d.path)).toEqual(['Video/unused.mp4'])
+  })
+
+  it('fetches nothing for a note that embeds nothing', async () => {
+    await session.opened('other.md', async () => phone.read('other.md'))
+
+    expect(session.pendingAttachments()).toHaveLength(2)
+  })
+
+  it('fetches a deferred attachment opened directly, without reading it as a note', async () => {
+    await session.opened('Video/unused.mp4', async () => { throw new Error('must not read bytes as text') })
+
+    expect(phone.files.has('Video/unused.mp4')).toBe(true)
+  })
+
+  it('does not read the note at all when nothing is deferred', async () => {
+    await session.opened('note.md', async () => phone.read('note.md'))
+    await session.opened('Video/unused.mp4', async () => { throw new Error('unreachable') })
+
+    await session.opened('note.md', async () => { throw new Error('must not read when nothing is pending') })
+  })
+
+  it('downloads everything on request, and says how much', async () => {
+    await session.downloadAll()
+
+    expect(session.pendingAttachments()).toEqual([])
+    expect(h.notices.some((n) => /Downloading 2 attachments/.test(n.message))).toBe(true)
+  })
+
+  it('says so plainly when there is nothing to download', async () => {
+    await session.downloadAll()
+    h.notices.length = 0
+    await session.downloadAll()
+
+    expect(h.notices.map((n) => n.message)).toEqual(['Nothing pending.'])
+  })
+})
+
+describe('VaultSession — status', () => {
+  it('counts unsent edits while typing', async () => {
+    const h = fakeHost()
+    const session = new VaultSession(new FakeVault({ 'a.md': 'x' }), new MemoryBackend(), h.host, options)
+
+    session.touch('a.md')
+    expect(h.statusText()).toBe('atvault: 1 pending')
+
+    await session.flush()
+    await session.sync()
+    expect(h.statusText()).toBe('atvault: idle')
+  })
+
+  it('says how much is waiting to be downloaded', async () => {
+    const space = new MemoryBackend()
+    const laptop = new FakeVault({ 'big.mp4': huge })
+    await new VaultSession(laptop, space, fakeHost().host, options).fullSync()
+
+    const h = fakeHost()
+    const session = new VaultSession(new FakeVault(), space, h.host, options)
+    await session.fullSync()
+
+    expect(h.statusText()).toBe('atvault: idle · 1 not downloaded')
+  })
+})
