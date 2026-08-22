@@ -11,13 +11,24 @@ class FakeAgent {
   responses: Record<string, unknown> = {}
   statuses: Record<string, number> = {}
 
+  /** Successive responses for one nsid, for paging. Falls back to `responses`. */
+  pages: Record<string, unknown[]> = {}
+
   async handle(pathname: string, init: RequestInit): Promise<Response> {
     this.calls.push({ pathname, init })
     const nsid = pathname.replace('/xrpc/', '').split('?')[0]!
-    return new Response(JSON.stringify(this.responses[nsid] ?? {}), {
+    const queued = this.pages[nsid]
+    const body = queued?.length ? queued.shift() : this.responses[nsid] ?? {}
+    return new Response(JSON.stringify(body), {
       status: this.statuses[nsid] ?? 200,
       headers: { 'content-type': 'application/json' },
     })
+  }
+
+  callsTo(nsid: string): URLSearchParams[] {
+    return this.calls
+      .filter((c) => c.pathname.includes(nsid))
+      .map((c) => new URLSearchParams(c.pathname.split('?')[1] ?? ''))
   }
 
   paramsOf(nsid: string): URLSearchParams {
@@ -67,14 +78,112 @@ describe('SpacesBackend', () => {
     expect(await backend.list()).toEqual([])
   })
 
-  it('treats an unmoved commit revision as nothing to do', async () => {
-    agent.responses['com.atproto.space.getLatestCommit'] = { commit: { rev: '3krev1' } }
-    expect(await backend.pull('3krev1')).toEqual({ cursor: '3krev1', changed: [], deleted: [] })
+  it('recovers from full state on a first sync, since the log is only a window', async () => {
+    agent.responses['com.atproto.space.getLatestCommit'] = { commit: { rev: '3krev2' } }
+
+    expect(await backend.pull(null)).toEqual({ cursor: '3krev2', changed: [], deleted: [], reset: true })
+    // Replaying the log from its earliest entry would not reconstruct a repo.
+    expect(agent.callsTo('com.atproto.space.listRepoOps')).toHaveLength(0)
   })
 
-  it('asks for full re-derivation when the revision moves', async () => {
-    agent.responses['com.atproto.space.getLatestCommit'] = { commit: { rev: '3krev2' } }
-    expect(await backend.pull('3krev1')).toEqual({ cursor: '3krev2', changed: [], deleted: [], reset: true })
+  it('advances from the operation log, using the values it inlines', async () => {
+    agent.responses['com.atproto.space.listRepoOps'] = {
+      ops: [{ rev: '3krev2', collection: NSID_DOCUMENT, rkey: '3kabc', cid: 'bafy2', value: doc('a.md') }],
+      commit: { rev: '3krev2' },
+    }
+
+    const out = await backend.pull('3krev1')
+
+    expect(agent.paramsOf('com.atproto.space.listRepoOps').get('since')).toBe('3krev1')
+    expect(out).toEqual({
+      cursor: '3krev2',
+      changed: [{ rkey: '3kabc', cid: 'bafy2', record: doc('a.md') }],
+      deleted: [],
+    })
+    // The value came inlined, so no round trip per record.
+    expect(agent.callsTo('com.atproto.space.getRecord')).toHaveLength(0)
+  })
+
+  it('reads a null CID as a delete, which is the only marker there is', async () => {
+    agent.responses['com.atproto.space.listRepoOps'] = {
+      ops: [{ rev: '3krev2', collection: NSID_DOCUMENT, rkey: '3kabc', cid: null, prev: 'bafy1' }],
+      commit: { rev: '3krev2' },
+    }
+
+    expect(await backend.pull('3krev1')).toMatchObject({ changed: [], deleted: ['3kabc'] })
+  })
+
+  it('collapses repeated operations on one path to the last one', async () => {
+    agent.responses['com.atproto.space.listRepoOps'] = {
+      ops: [
+        { rev: '3krev2', collection: NSID_DOCUMENT, rkey: '3kabc', cid: 'bafy2' },
+        { rev: '3krev3', collection: NSID_DOCUMENT, rkey: '3kabc', cid: 'bafy3', value: doc('renamed.md') },
+      ],
+      commit: { rev: '3krev3' },
+    }
+
+    const out = await backend.pull('3krev1')
+
+    expect(out.changed).toEqual([{ rkey: '3kabc', cid: 'bafy3', record: doc('renamed.md') }])
+    // The superseded entry carried no value; it must not have been fetched.
+    expect(agent.callsTo('com.atproto.space.getRecord')).toHaveLength(0)
+  })
+
+  it('ignores operations on collections that are not ours', async () => {
+    agent.responses['com.atproto.space.listRepoOps'] = {
+      ops: [{ rev: '3krev2', collection: 'app.other.thing', rkey: '3kxyz', cid: 'bafy9', value: {} }],
+      commit: { rev: '3krev2' },
+    }
+
+    expect(await backend.pull('3krev1')).toMatchObject({ changed: [], deleted: [] })
+  })
+
+  it('fetches a value the log withheld rather than guessing at it', async () => {
+    agent.responses['com.atproto.space.listRepoOps'] = {
+      ops: [{ rev: '3krev2', collection: NSID_DOCUMENT, rkey: '3kabc', cid: 'bafy2' }],
+      commit: { rev: '3krev2' },
+    }
+    agent.responses['com.atproto.space.getRecord'] = { cid: 'bafy2', value: doc('a.md') }
+
+    const out = await backend.pull('3krev1')
+
+    expect(out.changed).toEqual([{ rkey: '3kabc', cid: 'bafy2', record: doc('a.md') }])
+  })
+
+  it('drains every page of the log', async () => {
+    agent.pages['com.atproto.space.listRepoOps'] = [
+      { cursor: 'p2', ops: [{ rev: '3krev2', collection: NSID_DOCUMENT, rkey: 'r1', cid: 'bafy2', value: doc('a.md') }] },
+      { ops: [{ rev: '3krev3', collection: NSID_DOCUMENT, rkey: 'r2', cid: 'bafy3', value: doc('b.md') }], commit: { rev: '3krev3' } },
+    ]
+
+    const out = await backend.pull('3krev1')
+
+    expect(out.changed.map((c) => c.rkey)).toEqual(['r1', 'r2'])
+    expect(out.cursor).toBe('3krev3')
+    // Every page carries the same `since`; only the page cursor moves.
+    expect(agent.callsTo('com.atproto.space.listRepoOps').map((p) => p.get('cursor'))).toEqual([null, 'p2'])
+  })
+
+  it('falls back to full-state recovery when the host has dropped our revision', async () => {
+    agent.statuses['com.atproto.space.listRepoOps'] = 400
+    agent.responses['com.atproto.space.listRepoOps'] = { error: 'HistoryUnavailable' }
+    agent.responses['com.atproto.space.getLatestCommit'] = { commit: { rev: '3krev9' } }
+
+    // Compaction and account migration both land here, and neither is an error.
+    expect(await backend.pull('3krev1')).toEqual({ cursor: '3krev9', changed: [], deleted: [], reset: true })
+  })
+
+  it('does not swallow a failure that is not the log going missing', async () => {
+    agent.statuses['com.atproto.space.listRepoOps'] = 500
+    agent.responses['com.atproto.space.listRepoOps'] = { error: 'InternalServerError' }
+
+    await expect(backend.pull('3krev1')).rejects.toThrow(/listRepoOps/)
+  })
+
+  it('reports nothing to do, and stays where it is, when the log is empty', async () => {
+    agent.responses['com.atproto.space.listRepoOps'] = { ops: [], commit: { rev: '3krev1' } }
+
+    expect(await backend.pull('3krev1')).toEqual({ cursor: '3krev1', changed: [], deleted: [] })
   })
 
   it('writes into the space with correctly typed operations', async () => {

@@ -2,11 +2,34 @@ import type { BlobRef, DocumentRecord, RemoteDoc } from '../model/document'
 import { NSID_DOCUMENT } from '../model/nsids'
 import { mapWrites, paginate, pullByRevision } from './spine'
 import type { DocMeta, PullResult, SpaceBackend, WriteOp, WriteResult } from './types'
-import { Xrpc, type AuthedHandler } from './xrpc'
+import { Xrpc, XrpcError, type AuthedHandler } from './xrpc'
 
 /** The lexicon this adapter speaks. Alpha, and deliberately named here rather
  *  than anywhere shared, so a change of shape stays an edit in this file. */
 const APPLY_WRITES = 'com.atproto.space.applyWrites'
+
+/** One entry in a permissioned repo's operation log. */
+interface RepoOp {
+	rev: string
+	collection: string
+	rkey: string
+	/** The new record CID. Absent or null for a delete — which is how a delete is
+	 *  recognised, since there is no other marker. */
+	cid?: string | null
+	prev?: string
+	/** The record's current value, inlined by default. Omitted when a later
+	 *  operation in the same window superseded this path. */
+	value?: Record<string, unknown>
+}
+
+/**
+ * The host no longer covers the revision we asked to advance from — compacted,
+ * dropped, or reset by an account migration. Ordinary, and the way back is
+ * full-state recovery rather than an error.
+ */
+function isHistoryUnavailable(err: unknown): boolean {
+	return err instanceof XrpcError && /HistoryUnavailable/i.test(err.body)
+}
 
 interface SpaceRecord {
 	collection: string
@@ -82,18 +105,81 @@ export class SpacesBackend implements SpaceBackend {
 	}
 
 	/**
-	 * Poll the repo revision, and re-derive from full state only when it moves.
+	 * Incremental sync, from the space's operation log.
 	 *
-	 * `getRepo` can return an authenticated index without record values, which
-	 * would let a syncer diff and fetch only what it lacks — worth doing once
-	 * vaults get large, but it means parsing CAR files.
+	 * A space keeps a log of recent writes to each repo, which is the one thing a
+	 * plain public repo cannot offer without parsing CAR diffs. So instead of
+	 * asking "did the revision move" and re-deriving the whole vault when it did,
+	 * we ask "what happened since this revision" and get back exactly that, with
+	 * each record's current value inlined.
+	 *
+	 * The log is a transport optimisation, not a committed data structure: a host
+	 * may compact or drop it, and it starts afresh after an account migration.
+	 * Losing it is not an error condition — it is the ordinary path back to
+	 * full-state recovery, which is what the caller already does on a reset.
 	 */
 	async pull(cursor: string | null): Promise<PullResult> {
+		// Nothing to advance from. The log is a backfill window rather than the
+		// repo's history, so a first sync recovers from full state instead.
+		if (cursor === null) return this.recoverFromFullState()
+
+		let ops: RepoOp[]
+		let head: string | undefined
+		try {
+			;({ ops, head } = await this.repoOps(cursor))
+		} catch (err) {
+			if (!isHistoryUnavailable(err)) throw err
+			return this.recoverFromFullState()
+		}
+
+		// Operations applied atomically share a rev, and one path may be touched
+		// several times inside a window. The last operation for a path wins.
+		const latest = new Map<string, RepoOp>()
+		for (const op of ops) {
+			if (op.collection !== NSID_DOCUMENT) continue
+			latest.set(op.rkey, op)
+		}
+
+		const changed: RemoteDoc[] = []
+		const deleted: string[] = []
+		for (const op of latest.values()) {
+			// A null CID is a delete; that is the only thing distinguishing one.
+			if (!op.cid) { deleted.push(op.rkey); continue }
+			if (op.value) {
+				changed.push({ rkey: op.rkey, cid: op.cid, record: op.value as unknown as DocumentRecord })
+				continue
+			}
+			// Value withheld. Ask for it rather than guess at it.
+			const doc = await this.getRecord(op.rkey)
+			if (doc) changed.push(doc)
+		}
+
+		return { cursor: head ?? cursor, changed, deleted }
+	}
+
+	private async recoverFromFullState(): Promise<PullResult> {
 		const { commit } = await this.rpc.get<{ commit: { rev: string } }>(
 			'com.atproto.space.getLatestCommit',
 			{ space: this.space, repo: this.did },
 		)
-		return pullByRevision(cursor, commit.rev)
+		return pullByRevision(null, commit.rev)
+	}
+
+	private async repoOps(since: string): Promise<{ ops: RepoOp[]; head?: string }> {
+		let head: string | undefined
+		const ops = await paginate<RepoOp>(async (cursor) => {
+			const data = await this.rpc.get<{ cursor?: string; ops?: RepoOp[]; commit?: { rev: string } }>(
+				'com.atproto.space.listRepoOps',
+				{ space: this.space, repo: this.did, since, cursor, limit: 500 },
+			)
+			// The signed commit rides along only on the page carrying the last
+			// available operation, and its revision is where the next pull starts.
+			if (data.commit) head = data.commit.rev
+			return { cursor: data.cursor, items: data.ops ?? [] }
+		})
+		// Falling back to the last operation's revision keeps us moving if a host
+		// declines to send the commit.
+		return { ops, head: head ?? ops.at(-1)?.rev }
 	}
 
 	/**

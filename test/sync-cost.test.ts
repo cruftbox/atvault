@@ -212,3 +212,65 @@ describe('re-deriving does not walk the vault', () => {
       .toBe('edited')
   })
 })
+
+/**
+ * A backend with an operation log — which is what a Space is, via
+ * `listRepoOps` — should never need to re-derive during ordinary use. These pin
+ * the difference, because losing it would show up only as a slow vault.
+ */
+describe('an operation log removes re-derivation from the common path', () => {
+  const vaultOf = (n: number) => {
+    const files: Record<string, string> = {}
+    for (let i = 0; i < n; i++) files[`Notes/${i}.md`] = `note number ${i}`
+    return files
+  }
+
+  let space: MemoryBackend
+  let vault: FakeVault
+  let engine: SyncEngine
+
+  beforeEach(async () => {
+    space = new MemoryBackend()
+    vault = new FakeVault(vaultOf(50))
+    engine = new SyncEngine(vault, space, { device: 'laptop', now })
+    await engine.fullSync()
+    await engine.pull()
+    await engine.pull()
+  })
+
+  it('does not re-derive after publishing our own edit', async () => {
+    await vault.write('Notes/7.md', 'edited here')
+    await engine.pushPaths(['Notes/7.md'])
+
+    space.resetCalls()
+    await engine.pull()
+
+    // Under revision polling this was a full re-derivation every single time,
+    // because our own commit moved the revision past our cursor.
+    expect(space.calls.listMeta).toBe(0)
+    expect(space.calls.list).toBe(0)
+    expect(space.calls.pull).toBe(1)
+  })
+
+  it('applies another device edit without re-deriving', async () => {
+    const other = new SyncEngine(
+      new FakeVault({ 'Notes/9.md': 'from the phone' }), space, { device: 'phone', now })
+    await other.fullSync()
+
+    space.resetCalls()
+    const moved = await engine.pull()
+
+    expect(moved).toBe(true)
+    expect(await vault.read('Notes/9.md')).toBe('from the phone')
+    expect(space.calls.listMeta).toBe(0)
+    expect(space.calls.list).toBe(0)
+  })
+
+  it('reports a quiet poll as quiet, so the caller can back off', async () => {
+    space.resetCalls()
+
+    expect(await engine.pull()).toBe(false)
+    expect(space.calls.pull).toBe(1)
+    expect(space.calls.listMeta).toBe(0)
+  })
+})

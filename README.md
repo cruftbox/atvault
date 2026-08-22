@@ -29,6 +29,7 @@ plugin loads inert and reports "not connected".
 | `PublicRepoBackend` over `com.atproto.repo.*` | done, untested against a live PDS |
 | OAuth via `@atcute/oauth-browser-client` | done, untested against a live PDS |
 | `SpacesBackend` over `com.atproto.space.*` | done, untested against a live PDS |
+| Incremental sync over `listRepoOps` | done, untested against a live PDS |
 | Attachments as blobs | done, untested against a live PDS |
 | Lazy fetch for large attachments | done, untested against a live PDS |
 | Inline-to-blob spill for large text | schema only |
@@ -84,10 +85,25 @@ restore — its absence was our decision, not the user's. Opening a note fetches
 the attachments that note actually references, since otherwise a deferred image
 is simply a broken embed.
 
-**Enumeration is cheap; downloading is not.** Neither backend offers a usable
-operation log — a public repo has none without parsing CAR diffs, and a space's
-`getLatestCommit` only says whether the revision moved. So any change means
-re-deriving from a full enumeration. That is fine as long as enumeration does
+**A space has an operation log; a public repo does not.** This was recorded the
+other way round and it was wrong. `com.atproto.space.listRepoOps` is the
+protocol's primary sync mechanism: a repo's operations since a given revision,
+each with the record's current value inlined, so a syncer advances in one call
+with no per-record round trip. Deletes arrive as a null CID. A space backend
+therefore never re-derives during ordinary use — not after a remote edit, and
+not after its own write. A public repo genuinely has no such log without parsing
+CAR diffs, so it still polls `getLatestCommit` and re-derives when the revision
+moves.
+
+The log is a transport optimisation rather than a committed structure: a host may
+compact or drop it, and it starts afresh after an account migration. That is
+signalled as `HistoryUnavailable` and is not an error condition — it is the
+ordinary way back to full-state recovery, which is the path that already existed
+for a lost cursor. Re-derivation did not become unnecessary; it became the
+fallback it should always have been.
+
+**Enumeration is cheap; downloading is not.** When re-derivation does run, it
+still must not mean downloading. That is fine as long as enumeration does
 not mean *downloading*: `com.atproto.space.listRecords` with `excludeValues`
 returns rkey and CID only, and a CID that still matches what we hold proves the
 body on disk is current. Only documents whose CID moved are fetched, one at a
@@ -106,13 +122,20 @@ stored content, so it can never claim a file is unchanged without having once
 compared it — and it is ignored outright for a file Obsidian has told us changed,
 where the whole premise is that it did.
 
-**The cursor never fast-forwards past our own writes.** Writes flush after the
-pull that staged them, so publishing anything leaves the cursor one revision
-behind and the next poll re-derives once before catching up. Adopting the
-revision our own commit produced would be adopting one that may also contain
-another device's write, landed between our read and our commit — and we would
-never look at it again. Spaces have no compare-and-swap to rule that out. One
-extra re-derivation is the price of never skipping someone else's edit.
+**The cursor never fast-forwards past our own writes** — where the cursor is a
+revision. Writes flush after the pull that staged them, so publishing anything
+leaves the cursor one revision behind and the next poll re-derives once before
+catching up. Adopting the revision our own commit produced would be adopting one
+that may also contain another device's write, landed between our read and our
+commit, and we would never look at it again. Spaces have no compare-and-swap to
+rule that out. One extra re-derivation is the price of never skipping someone
+else's edit.
+
+This applies to the public-repo backend, which has only a revision to go on. A
+space advances its cursor through the operation log instead, which reports every
+write including our own, in order — so there is nothing to skip and nothing to
+be conservative about. That is the difference between knowing *that* something
+changed and knowing *what* did.
 
 **Startup scans, rather than trusting an accident.** Obsidian replays `create`
 for every existing file when a vault loads, which used to be the only thing
@@ -219,6 +242,16 @@ whole point of using one.
     A consent screen renders a `space:` scope using the declaration's `name`, so
     until it resolves there may be nothing user-legible to show, and the space
     permission can be absent from the consent screen entirely.
+- **Realtime push needs a service we do not have.** `registerNotify` /
+  `notifyWrite` exist, but they are syncer-to-host: you register a service
+  endpoint — a DID with a service fragment — authenticated with a space
+  credential, and the host POSTs to it. A plugin has no DID, no inbound HTTP and
+  no space credential, so it cannot be a syncer. Spaces are deliberately not on
+  the public firehose either, since rebroadcasting permissioned content would
+  defeat the perimeter. Polling `listRepoOps` is therefore the ceiling for a
+  client, and it is a high one: a quiet poll is a single call that returns an
+  empty list. True push would mean running a small hosted syncer.
+
 - **Spaces have no compare-and-swap at all** — `com.atproto.space.applyWrites`
   takes no `swapCommit` and `space.putRecord` takes no `swapRecord`. The server
   will not refuse a write landing on top of one it never showed us. The
