@@ -240,11 +240,7 @@ export default class AtVaultPlugin extends Plugin {
 			new ObsidianVault(this.app.vault),
 			backend,
 			this.host(),
-			{
-				device: this.atSettings.deviceName,
-				idleMs: this.atSettings.idleSeconds * 1000,
-				pollMs: this.atSettings.pollSeconds * 1000,
-			},
+			{ device: this.atSettings.deviceName },
 			this.atSettings.syncState,
 		)
 

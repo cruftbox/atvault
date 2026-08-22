@@ -46,9 +46,12 @@ describe('space scope', () => {
     expect(LEXICONS[NSID_INFO]).toBeDefined()
   })
 
-  it('asks to create and update spaces, without which no vault can be made or shared', async () => {
+  it('asks only to create spaces, since nothing here administers one', async () => {
     const { SPACE_SCOPE } = await import('../src/auth/config')
-    expect(params(SPACE_SCOPE).getAll('manage')).toEqual(['create', 'update'])
+    // `manage=update` would also authorise addMember and removeMember. Asking
+    // for it while sharing does not exist puts a permission on the consent
+    // screen that nothing behind it uses.
+    expect(params(SPACE_SCOPE).getAll('manage')).toEqual(['create'])
   })
 
   it('leaves authority unset so it defaults to the user\'s own DID', async () => {

@@ -10,11 +10,6 @@ export interface AtVaultSettings {
 	spaceUri: string | null
 	/** Which client is speaking, for conflict-copy names. */
 	deviceName: string
-	/** Seconds of typing-idle before a batch of edits is committed. */
-	idleSeconds: number
-	/** The slowest atvault polls for remote changes, once a vault goes quiet.
-	 *  While it is being edited, it polls considerably faster than this. */
-	pollSeconds: number
 	/** Use the spec's localhost exception instead of the hosted client document,
 	 *  so sign-in works without a domain. */
 	devLoopback: boolean
@@ -27,8 +22,6 @@ export const DEFAULT_SETTINGS: AtVaultSettings = {
 	handle: null,
 	spaceUri: null,
 	deviceName: 'this device',
-	idleSeconds: 3,
-	pollSeconds: 60,
 	devLoopback: false,
 	devLoopbackPort: 8765,
 	syncState: emptyState(),

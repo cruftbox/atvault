@@ -68,15 +68,27 @@ export interface SessionHost {
 export interface SessionOptions {
   device: string
   /** How long typing must pause before edits are committed. */
-  idleMs: number
+  idleMs?: number
   /** The slowest we ever poll, once a vault has gone quiet. */
-  pollMs: number
+  pollMs?: number
   /** The fastest we poll, while something is actually happening. */
   activePollMs?: number
   /** Floor on how often edits are committed automatically. */
   minCommitMs?: number
   now?: () => Date
 }
+
+/**
+ * Cadence is not a setting.
+ *
+ * These were two sliders, from when the poll was a fixed interval and its cost
+ * was worth trading against freshness. The poll now adapts on its own — fast
+ * while a vault is live, backing off when it is not — so a number here would be
+ * asking the user to tune something the vault already tunes, and to understand
+ * the commit-rate interaction below to do it well.
+ */
+const IDLE_MS = 3_000
+const POLL_CEILING_MS = 60_000
 
 /**
  * How fast we poll while a vault is live.
@@ -134,7 +146,7 @@ export class VaultSession {
 
     this.queue = new WriteQueue(
       async (paths) => { await this.engine.pushPaths(paths) },
-      opts.idleMs,
+      opts.idleMs ?? IDLE_MS,
       opts.minCommitMs ?? MIN_COMMIT_MS,
     )
   }
@@ -171,8 +183,12 @@ export class VaultSession {
     }
   }
 
+  private get pollCeilingMs(): number {
+    return this.opts.pollMs ?? POLL_CEILING_MS
+  }
+
   private get activePollMs(): number {
-    return Math.min(this.opts.activePollMs ?? ACTIVE_POLL_MS, this.opts.pollMs)
+    return Math.min(this.opts.activePollMs ?? ACTIVE_POLL_MS, this.pollCeilingMs)
   }
 
   /**
@@ -196,7 +212,7 @@ export class VaultSession {
 
   private async tick(): Promise<void> {
     const moved = await this.sync()
-    this.pollDelay = moved ? this.activePollMs : Math.min(this.pollDelay * 2, this.opts.pollMs)
+    this.pollDelay = moved ? this.activePollMs : Math.min(this.pollDelay * 2, this.pollCeilingMs)
     this.armPoll()
   }
 

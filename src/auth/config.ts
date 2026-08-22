@@ -26,7 +26,7 @@ import { NSID_DOCUMENT, NSID_INFO, SPACE_TYPE } from '../model/nsids'
  * a space gets shared.
  */
 export const SPACE_SCOPE =
-	`space:${SPACE_TYPE}?collection=${NSID_DOCUMENT}&collection=${NSID_INFO}&manage=create&manage=update`
+	`space:${SPACE_TYPE}?collection=${NSID_DOCUMENT}&collection=${NSID_INFO}&manage=create`
 
 export const SCOPE = `atproto transition:generic ${SPACE_SCOPE}`
 

@@ -193,13 +193,17 @@ for 30 days.
 read-only mode. Editing a note in a space you cannot write to forks it: the file
 stops tracking the remote and becomes yours. We never revert someone's typing.
 
-**Space scope.** `space:blog.brookie.vault.space?collection=blog.brookie.vault.document&manage=create&manage=update`.
+**Space scope.** `space:blog.brookie.vault.space?collection=blog.brookie.vault.document&collection=blog.brookie.vault.info&manage=create`.
 The omissions are the point: `authority` defaults to `self` (the user's own DID,
 which is what a personal vault is — `authority=*` reaches spaces anchored on
 anyone and earns a consent-screen warning), `skey` already defaults to `*`, and
 omitting `action` grants read/create/update/delete. Neither `action` nor `manage`
 has a wildcard value in the grammar. `collection` must be named, since its
-default is resolved from the space type declaration at grant time.
+default is resolved from the space type declaration at grant time — both of
+them, because a collection the scope does not name is one the vault cannot
+write. `manage=update` is *not* asked for: it would also authorise `addMember`
+and `removeMember`, and asking for it while sharing does not exist puts a
+permission on the consent screen that nothing behind it uses.
 
 **OAuth is a dependency, not ours.** `@atcute/oauth-browser-client` handles DPoP
 proofs, PKCE, PAR, nonce handshakes and refresh. That is specified,
