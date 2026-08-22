@@ -195,9 +195,14 @@ export default class AtVaultPlugin extends Plugin {
 	 * into the new space, and nothing local is touched.
 	 */
 	async selectSpace(uri: string | null): Promise<void> {
+		// Tear down first, and only then discard the state. The old session
+		// flushes whatever was queued as it goes, and saving that writes its sync
+		// state back — so clearing first meant the new Space inherited the old
+		// one's tracked documents. Every local file then looked like a document
+		// the new Space had deleted, and the reconciler deleted it.
+		await this.teardown()
 		this.atSettings.spaceUri = uri
 		this.atSettings.syncState = emptyState()
-		await this.teardown()
 		await this.persistSettings()
 		await this.connect()
 	}

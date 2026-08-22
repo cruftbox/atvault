@@ -123,6 +123,7 @@ export class VaultSession {
   private activity: ActivityEntry[] = []
   private lastSyncAt: number | null = null
   private lastError: string | null = null
+  private disposed = false
 
   constructor(
     vault: VaultPort,
@@ -138,8 +139,10 @@ export class VaultSession {
         device: opts.device,
         ...(opts.now ? { now: opts.now } : {}),
         onNotice: (severity, message) => this.announce(severity, message),
-        // The engine saves its own state, after every operation it completes.
-        store: { save: (s) => host.save(s) },
+        // The engine saves its own state, after every operation it completes —
+        // until this session is disposed. A save landing after that belongs to a
+        // binding that no longer exists, and would overwrite whatever replaced it.
+        store: { save: async (s) => { if (!this.disposed) await host.save(s) } },
       },
       state,
     )
@@ -382,8 +385,11 @@ export class VaultSession {
   async dispose(): Promise<void> {
     this.stopPolling?.()
     this.stopPolling = null
+    // Flush before detaching the store, so the last edits are both published and
+    // recorded — then nothing more from this session can reach the settings.
     await this.queue.flush()
     this.queue.dispose()
+    this.disposed = true
   }
 
   private setStatus(state: SessionStatus): void {

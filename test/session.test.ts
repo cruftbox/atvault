@@ -333,6 +333,81 @@ describe('VaultSession — binding to a Space', () => {
   })
 })
 
+describe('VaultSession — rebinding to a different Space', () => {
+  /**
+   * Stands in for the plugin: one settings object the session saves into, and
+   * the same order `selectSpace` does things in. The order is the whole point —
+   * a session flushes and saves as it is disposed, so anything cleared before
+   * that is written straight back.
+   */
+  function plugin(vault: FakeVault) {
+    const settings: { syncState: SyncState } = { syncState: emptyState() }
+    let session: VaultSession | null = null
+    const host: SessionHost = {
+      notice: () => {}, status: () => {}, schedule: () => () => {},
+      save: async (s) => { settings.syncState = s },
+    }
+    return {
+      settings,
+      touch: (path: string) => session?.touch(path),
+      async selectSpace(space: MemoryBackend) {
+        await session?.dispose()
+        settings.syncState = emptyState()
+        session = new VaultSession(vault, space, host, options, settings.syncState)
+        await session.resume()
+      },
+    }
+  }
+
+  it('does not carry the old Space\'s tracked documents into the new one', async () => {
+    const vault = new FakeVault({ 'personal.md': 'my private note' })
+    const p = plugin(vault)
+    const spaceA = new MemoryBackend()
+    await p.selectSpace(spaceA)
+
+    // Type, then rebind before the debounce fires. Disposing flushes that edit,
+    // which saves sync state — and if that lands after the state was cleared,
+    // the new Space starts out believing it once held every one of these files.
+    await vault.write('personal.md', 'edited just now')
+    p.touch('personal.md')
+
+    await p.selectSpace(new MemoryBackend())
+
+    // Every one of those documents would look deleted from the new Space's
+    // point of view, and a delete the reconciler believes in is a delete.
+    expect(await vault.list()).toEqual(['personal.md'])
+    expect(await vault.read('personal.md')).toBe('edited just now')
+  })
+
+  it('publishes the queued edit to the Space it was made in', async () => {
+    const vault = new FakeVault({ 'personal.md': 'original' })
+    const p = plugin(vault)
+    const spaceA = new MemoryBackend()
+    await p.selectSpace(spaceA)
+
+    await vault.write('personal.md', 'edited just now')
+    p.touch('personal.md')
+    await p.selectSpace(new MemoryBackend())
+
+    expect(spaceA.listSync()[0]!.record.content).toBe('edited just now')
+  })
+
+  it('starts the new Space from nothing, whatever the old one knew', async () => {
+    const vault = new FakeVault({ 'a.md': 'x' })
+    const p = plugin(vault)
+    await p.selectSpace(new MemoryBackend())
+    const before = Object.keys(p.settings.syncState.docs).length
+
+    const spaceB = new MemoryBackend()
+    await p.selectSpace(spaceB)
+
+    expect(before).toBe(1)
+    // Re-tracked against B, not inherited from A.
+    expect(Object.values(p.settings.syncState.docs).map((d) => d.path)).toEqual(['a.md'])
+    expect(spaceB.listSync()).toHaveLength(1)
+  })
+})
+
 describe('VaultSession — polling cadence', () => {
   const settle = () => new Promise((r) => setTimeout(r, 0))
   // pollMs is the ceiling, activePollMs the floor.
