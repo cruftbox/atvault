@@ -1,15 +1,15 @@
 /**
- * Turning people into DIDs, and back.
+ * Finding an account by handle.
  *
- * Sharing is by DID, which is not a thing anyone can type or recognise. So a
- * name has to be searchable going in, and a DID has to be resolvable coming
- * back out — a member list is otherwise a column of `did:plc:` strings.
+ * A handle is what someone knows about themselves and can half-remember; it is
+ * also easy to get subtly wrong, and a wrong one fails at sign-in with nothing
+ * useful to say. Completing it against a directory of public accounts turns that
+ * into picking from a list.
  *
- * Both directions are best-effort and non-essential: these are third-party
- * services that index public atproto accounts, and neither is part of the
- * permission model. When one is unreachable the interface says so by returning
- * nothing, and the caller falls back to showing the DID itself. Nothing about
- * sharing depends on either service being up.
+ * Best-effort and outside the permission model: this is a third-party service
+ * indexing public atproto accounts, and nothing depends on it being up. When it
+ * is unreachable the field simply stops suggesting, and a handle typed in full
+ * still works — not being indexed is not the same as not existing.
  */
 
 export interface Actor {
@@ -21,18 +21,12 @@ export interface Actor {
 export interface Directory {
   /** Accounts matching a partial handle or name. Empty when unavailable. */
   search(query: string, limit?: number): Promise<Actor[]>
-  /** Fill in handles for DIDs. Missing entries simply stay missing. */
-  describe(dids: string[]): Promise<Map<string, Actor>>
 }
 
 /** A JSON GET. Obsidian supplies `requestUrl`, which is not subject to CORS. */
 export type FetchJson = (url: string) => Promise<unknown>
 
 const TYPEAHEAD = 'https://typeahead.waow.tech/xrpc/tech.waow.typeahead.searchActors'
-const PROFILES = 'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles'
-
-/** How many DIDs `getProfiles` accepts in one call. */
-const PROFILE_BATCH = 25
 
 export class PublicDirectory implements Directory {
   constructor(private readonly fetchJson: FetchJson) {}
@@ -47,25 +41,6 @@ export class PublicDirectory implements Directory {
       // A directory that is down is not an error the user can act on.
       return []
     }
-  }
-
-  async describe(dids: string[]): Promise<Map<string, Actor>> {
-    const out = new Map<string, Actor>()
-    const wanted = [...new Set(dids)].filter((d) => d.startsWith('did:'))
-
-    for (let i = 0; i < wanted.length; i += PROFILE_BATCH) {
-      const batch = wanted.slice(i, i + PROFILE_BATCH)
-      const params = batch.map((d) => `actors=${encodeURIComponent(d)}`).join('&')
-      try {
-        const data = await this.fetchJson(`${PROFILES}?${params}`)
-        for (const actor of actorsOf((data as { profiles?: unknown[] } | null)?.profiles)) {
-          out.set(actor.did, actor)
-        }
-      } catch {
-        // Leave this batch unresolved; the caller shows the DID.
-      }
-    }
-    return out
   }
 }
 

@@ -470,6 +470,115 @@ describe('VaultSession — commit rate', () => {
   })
 })
 
+describe('VaultSession — what the status panel shows', () => {
+  it('counts what the engine is holding', async () => {
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'a.md': 'x', 'b.md': 'y' })
+    const session = new VaultSession(vault, space, fakeHost().host, options)
+    await session.fullSync()
+
+    const status = session.status()
+    expect(status.tracked).toBe(2)
+    expect(status.unsent).toBe(0)
+    expect(status.deferred).toBe(0)
+  })
+
+  it('records when a sync last succeeded', async () => {
+    const session = new VaultSession(new FakeVault(), new MemoryBackend(), fakeHost().host, options)
+    expect(session.status().lastSyncAt).toBeNull()
+
+    await session.sync()
+
+    expect(session.status().lastSyncAt).toBe(now().getTime())
+    expect(session.status().lastError).toBeNull()
+  })
+
+  it('keeps the reason a sync failed after the Notice would have gone', async () => {
+    const broken = new MemoryBackend()
+    broken.pull = async () => { throw new Error('the host is unreachable') }
+    const session = new VaultSession(new FakeVault(), broken, fakeHost().host, options)
+
+    await session.sync()
+
+    expect(session.status().lastError).toMatch(/unreachable/)
+    expect(session.status().activity[0]!.message).toMatch(/unreachable/)
+  })
+
+  it('does not interrupt with a Notice every time a flaky connection fails', async () => {
+    const broken = new MemoryBackend()
+    broken.pull = async () => { throw new Error('ETIMEDOUT') }
+    const h = fakeHost()
+    const session = new VaultSession(new FakeVault(), broken, h.host, options)
+
+    await session.sync()
+    await session.sync()
+
+    // It is in the panel, not in the user's face.
+    expect(h.notices).toEqual([])
+    expect(session.status().activity).toHaveLength(2)
+  })
+
+  it('still interrupts for a scope failure, which only the user can fix', async () => {
+    const broken = new MemoryBackend()
+    broken.pull = async () => { throw new Error('ScopeMissingError: needs reauthorisation') }
+    const h = fakeHost()
+    const session = new VaultSession(new FakeVault(), broken, h.host, options)
+
+    await session.sync()
+
+    expect(h.notices).toHaveLength(1)
+    expect(h.notices[0]!.severity).toBe('warn')
+  })
+
+  it('clears the last error once a sync gets through', async () => {
+    const flaky = new MemoryBackend()
+    let fail = true
+    const good = flaky.pull.bind(flaky)
+    flaky.pull = async (c) => { if (fail) throw new Error('down'); return good(c) }
+    const session = new VaultSession(new FakeVault(), flaky, fakeHost().host, options)
+
+    await session.sync()
+    expect(session.status().lastError).not.toBeNull()
+
+    fail = false
+    await session.sync()
+    expect(session.status().lastError).toBeNull()
+  })
+
+  it('remembers what it told the user, newest first', async () => {
+    const space = new MemoryBackend()
+    const laptop = new FakeVault({ 'big.mp4': huge })
+    await new VaultSession(laptop, space, fakeHost().host, options).fullSync()
+
+    const session = new VaultSession(new FakeVault(), space, fakeHost().host, options)
+    await session.fullSync()
+    await session.downloadAll()
+
+    const messages = session.status().activity.map((a) => a.message)
+    expect(messages[0]).toMatch(/downloaded/i)
+    expect(messages.some((m) => /Downloading 1 attachment/.test(m))).toBe(true)
+  })
+
+  it('keeps the log to a tail rather than letting it grow forever', async () => {
+    const broken = new MemoryBackend()
+    broken.pull = async () => { throw new Error('down') }
+    const session = new VaultSession(new FakeVault(), broken, fakeHost().host, options)
+
+    for (let i = 0; i < 60; i++) await session.sync()
+
+    expect(session.status().activity).toHaveLength(50)
+  })
+
+  it('reports the poll cadence, so a slow vault is explicable', async () => {
+    const h = fakeHost()
+    const session = new VaultSession(new FakeVault(), new MemoryBackend(), h.host,
+      { ...options, pollMs: 40_000, activePollMs: 5_000 })
+    session.start()
+
+    expect(session.status().pollDelayMs).toBe(5_000)
+  })
+})
+
 describe('VaultSession — status', () => {
   it('counts unsent edits while typing', async () => {
     const h = fakeHost()

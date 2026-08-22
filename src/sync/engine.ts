@@ -46,6 +46,17 @@ export class SyncEngine {
     this.tombstones = state.tombstones
   }
 
+  /**
+   * Cheap counters, for showing what the engine is holding.
+   *
+   * Deliberately not `snapshot()`: that copies every document including its
+   * merge base, which on a large vault is the whole vault, and a status panel
+   * should not cost that to draw.
+   */
+  stats(): { tracked: number; deferred: number; cursor: string | null } {
+    return { tracked: this.docs.size, deferred: this.docs.deferred().length, cursor: this.cursor }
+  }
+
   /** Everything worth keeping between sessions, in its persisted shape. */
   snapshot(): SyncState {
     return { cursor: this.cursor, docs: this.docs.toJSON(), tombstones: { ...this.tombstones } }

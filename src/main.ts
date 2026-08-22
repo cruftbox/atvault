@@ -3,14 +3,13 @@ import { beginLogin, completeLogin, resumeLogin, sessionScope, signOut as oauthS
 import { MemoryBackend } from './backend/memory'
 import { backendFor } from './backend/select'
 import {
-	addMember, createVaultSpace, listMembers, listVaultSpaces, readVaultInfo, removeMember,
-	writeVaultInfo, type VaultInfo,
+	createVaultSpace, listVaultSpaces, readVaultInfo, writeVaultInfo, type VaultInfo,
 } from './backend/spaces'
 import type { SpaceBackend } from './backend/types'
 import { SPACE_TYPE } from './model/nsids'
 import { PublicDirectory, type Directory } from './platform/directory'
 import { ObsidianVault } from './platform/obsidian-vault'
-import { VaultSession, type SessionHost } from './session'
+import { VaultSession, type SessionHost, type SyncStatus } from './session'
 import { AtVaultSettingTab } from './settings-tab'
 import { DEFAULT_SETTINGS, type AtVaultSettings } from './settings'
 import { emptyState, type SyncState } from './sync/state'
@@ -154,6 +153,16 @@ export default class AtVaultPlugin extends Plugin {
 		async (url) => (await requestUrl({ url })).json,
 	)
 
+	/** What the vault is doing, or null when nothing is bound. */
+	syncStatus(): SyncStatus | null {
+		return this.session?.status() ?? null
+	}
+
+	/** Sync on demand, from the settings pane. */
+	async syncNow(): Promise<void> {
+		await this.session?.syncNow()
+	}
+
 	/** What this vault is called, as stored in the space itself. */
 	async vaultName(uri: string): Promise<VaultInfo | undefined> {
 		if (!this.agent || !this.atSettings.did) return undefined
@@ -163,21 +172,6 @@ export default class AtVaultPlugin extends Plugin {
 	async renameVault(uri: string, info: VaultInfo): Promise<void> {
 		if (!this.agent || !this.atSettings.did) throw new Error('not connected')
 		await writeVaultInfo(this.agent, this.atSettings.did, uri, info, new Date().toISOString())
-	}
-
-	async members(uri: string): Promise<string[]> {
-		if (!this.agent) throw new Error('not connected')
-		return listMembers(this.agent, uri)
-	}
-
-	async share(uri: string, did: string): Promise<void> {
-		if (!this.agent) throw new Error('not connected')
-		await addMember(this.agent, uri, did)
-	}
-
-	async unshare(uri: string, did: string): Promise<void> {
-		if (!this.agent) throw new Error('not connected')
-		await removeMember(this.agent, uri, did)
 	}
 
 	async signOut(): Promise<void> {

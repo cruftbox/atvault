@@ -9,6 +9,40 @@ import { emptyState, type SyncState } from './sync/state'
 
 export type SessionStatus = 'idle' | 'pending' | 'syncing' | 'offline'
 
+/** Something the vault did, or failed to do, worth showing after the fact. */
+export interface ActivityEntry {
+  at: number
+  severity: 'info' | 'warn'
+  message: string
+}
+
+/**
+ * What the vault is doing, for somewhere a person can look.
+ *
+ * The status bar has room for one word and a Notice is gone in twelve seconds,
+ * which between them mean a sync that failed while nobody was watching leaves no
+ * trace. This is that trace.
+ */
+export interface SyncStatus {
+  state: SessionStatus
+  /** When a sync last finished without error. */
+  lastSyncAt: number | null
+  /** Why the last attempt failed, still here after the Notice has gone. */
+  lastError: string | null
+  tracked: number
+  /** Edits typed but not yet committed. */
+  unsent: number
+  deferred: number
+  /** How far through the Space's history we are. */
+  cursor: string | null
+  /** How long until the next poll, at the current cadence. */
+  pollDelayMs: number
+  activity: ActivityEntry[]
+}
+
+/** Kept small: this is a tail, not a log file. */
+const ACTIVITY_LIMIT = 50
+
 /**
  * What a session needs from whatever is hosting it.
  *
@@ -74,6 +108,9 @@ export class VaultSession {
   private stopPolling: (() => void) | null = null
   private pollDelay = 0
   private state: SessionStatus = 'idle'
+  private activity: ActivityEntry[] = []
+  private lastSyncAt: number | null = null
+  private lastError: string | null = null
 
   constructor(
     vault: VaultPort,
@@ -88,7 +125,7 @@ export class VaultSession {
       {
         device: opts.device,
         ...(opts.now ? { now: opts.now } : {}),
-        onNotice: (severity, message) => host.notice(severity, message),
+        onNotice: (severity, message) => this.announce(severity, message),
         // The engine saves its own state, after every operation it completes.
         store: { save: (s) => host.save(s) },
       },
@@ -100,6 +137,38 @@ export class VaultSession {
       opts.idleMs,
       opts.minCommitMs ?? MIN_COMMIT_MS,
     )
+  }
+
+  /** Note something happened. The only way into the log, so the cap holds. */
+  private record(severity: 'info' | 'warn', message: string): void {
+    this.activity.unshift({ at: this.clock(), severity, message })
+    if (this.activity.length > ACTIVITY_LIMIT) this.activity.length = ACTIVITY_LIMIT
+  }
+
+  /** Tell the user, and remember having told them. */
+  private announce(severity: 'info' | 'warn', message: string): void {
+    this.record(severity, message)
+    this.host.notice(severity, message)
+  }
+
+  private clock(): number {
+    return (this.opts.now?.() ?? new Date()).getTime()
+  }
+
+  /** Everything a status panel needs, and nothing that costs a vault walk. */
+  status(): SyncStatus {
+    const { tracked, deferred, cursor } = this.engine.stats()
+    return {
+      state: this.state,
+      lastSyncAt: this.lastSyncAt,
+      lastError: this.lastError,
+      tracked,
+      unsent: this.queue.pending,
+      deferred,
+      cursor,
+      pollDelayMs: this.pollDelay,
+      activity: [...this.activity],
+    }
   }
 
   private get activePollMs(): number {
@@ -169,12 +238,19 @@ export class VaultSession {
       const moved = await this.engine.pull()
       const unsent = this.queue.pending > 0
       await this.queue.flushIfDue()
+      this.lastSyncAt = this.clock()
+      this.lastError = null
       this.setStatus('idle')
       return moved || unsent
     } catch (err) {
       console.error('[atvault] sync failed', err)
+      this.lastError = describeError(err)
       this.setStatus('offline')
-      if (/ScopeMissing/i.test(String(err))) this.host.notice('warn', describeError(err))
+      // Only a scope failure gets a Notice — it is the one the user must act on,
+      // and a flapping connection should not interrupt them every ten seconds.
+      // Everything else waits in the status panel.
+      if (/ScopeMissing/i.test(String(err))) this.announce('warn', describeError(err))
+      else this.record('warn', this.lastError)
       return false
     }
   }
@@ -198,6 +274,8 @@ export class VaultSession {
       await this.engine.scanLocal()
     } catch (err) {
       console.error('[atvault] startup scan failed', err)
+      this.lastError = describeError(err)
+      this.record('warn', `Startup scan failed — ${this.lastError}`)
     }
     this.setStatus('idle')
   }
@@ -210,6 +288,7 @@ export class VaultSession {
       this.setStatus('idle')
     } catch (err) {
       console.error('[atvault] full sync failed', err)
+      this.lastError = describeError(err)
       this.setStatus('offline')
     }
   }
@@ -250,7 +329,7 @@ export class VaultSession {
     const wanted = referencedAmong(await read(), pending.map((d) => d.path))
     if (wanted.length === 0) return
 
-    this.host.notice('info', `Fetching ${wanted.length} attachment${wanted.length === 1 ? '' : 's'}…`)
+    this.announce('info', `Fetching ${wanted.length} attachment${wanted.length === 1 ? '' : 's'}…`)
     await this.engine.materialize(wanted)
     this.setStatus(this.state)
   }
@@ -263,19 +342,19 @@ export class VaultSession {
   async downloadAll(): Promise<void> {
     const pending = this.pendingAttachments()
     if (pending.length === 0) {
-      this.host.notice('info', 'Nothing pending.')
+      this.announce('info', 'Nothing pending.')
       return
     }
 
     const mb = Math.round(pending.reduce((n, d) => n + d.size, 0) / (1024 * 1024))
-    this.host.notice('info', `Downloading ${pending.length} attachment${pending.length === 1 ? '' : 's'} (~${mb} MB)…`)
+    this.announce('info', `Downloading ${pending.length} attachment${pending.length === 1 ? '' : 's'} (~${mb} MB)…`)
     try {
       await this.engine.materialize(pending.map((d) => d.path))
       this.setStatus(this.state)
-      this.host.notice('info', 'Attachments downloaded.')
+      this.announce('info', 'Attachments downloaded.')
     } catch (err) {
       console.error('[atvault] attachment download failed', err)
-      this.host.notice('warn', `Download failed — ${describeError(err)}`)
+      this.announce('warn', `Download failed — ${describeError(err)}`)
     }
   }
 

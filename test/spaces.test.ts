@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
-  addMember, createVaultSpace, listMembers, listVaultSpaces, readVaultInfo, removeMember,
-  SpacesBackend, writeVaultInfo,
+  createVaultSpace, listVaultSpaces, readVaultInfo, SpacesBackend, writeVaultInfo,
 } from '../src/backend/spaces'
 import { NSID_DOCUMENT, NSID_INFO, SPACE_TYPE } from '../src/model/nsids'
 import type { DocumentRecord } from '../src/model/document'
@@ -295,37 +294,5 @@ describe('what a vault is called', () => {
     })
     // An absent description is absent, not an empty string.
     expect(body.record).not.toHaveProperty('description')
-  })
-})
-
-describe('sharing a vault', () => {
-  let agent: FakeAgent
-
-  beforeEach(() => { agent = new FakeAgent() })
-
-  it('lists the members a space authorises', async () => {
-    agent.responses['com.atproto.simplespace.listMembers'] = {
-      members: [{ did: 'did:plc:aaa' }, { did: 'did:plc:bbb' }],
-    }
-
-    expect(await listMembers(agent, SPACE)).toEqual(['did:plc:aaa', 'did:plc:bbb'])
-    expect(agent.paramsOf('com.atproto.simplespace.listMembers').get('space')).toBe(SPACE)
-  })
-
-  it('drains every page of a long member list', async () => {
-    agent.pages['com.atproto.simplespace.listMembers'] = [
-      { cursor: 'p2', members: [{ did: 'did:plc:aaa' }] },
-      { members: [{ did: 'did:plc:bbb' }] },
-    ]
-
-    expect(await listMembers(agent, SPACE)).toEqual(['did:plc:aaa', 'did:plc:bbb'])
-  })
-
-  it('adds and removes by DID, which is what the member list holds', async () => {
-    await addMember(agent, SPACE, 'did:plc:aaa')
-    expect(agent.bodyOf('com.atproto.simplespace.addMember')).toEqual({ space: SPACE, did: 'did:plc:aaa' })
-
-    await removeMember(agent, SPACE, 'did:plc:aaa')
-    expect(agent.bodyOf('com.atproto.simplespace.removeMember')).toEqual({ space: SPACE, did: 'did:plc:aaa' })
   })
 })

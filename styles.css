@@ -3,3 +3,30 @@
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 }
+
+/* Sync status: a failure that happened while nobody was looking. */
+.atvault-error {
+	color: var(--text-error);
+}
+
+.atvault-activity {
+	font-size: var(--font-ui-smaller);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.atvault-activity-row {
+	display: flex;
+	gap: var(--size-4-3);
+	padding: var(--size-2-2) 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.atvault-activity-when {
+	color: var(--text-faint);
+	flex: 0 0 5em;
+	text-align: right;
+}
+
+.atvault-activity-message {
+	color: var(--text-muted);
+}

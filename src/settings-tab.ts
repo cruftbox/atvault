@@ -1,7 +1,6 @@
 import { App, Notice, PluginSettingTab, Setting } from 'obsidian'
 import { describeError } from './backend/xrpc'
 import { HandleSuggest } from './handle-suggest'
-import type { Actor } from './platform/directory'
 import type AtVaultPlugin from './main'
 
 export class AtVaultSettingTab extends PluginSettingTab {
@@ -16,10 +15,6 @@ export class AtVaultSettingTab extends PluginSettingTab {
 
 	/** Space URI to the name it carries, once read. */
 	private names = new Map<string, string>()
-	/** Members of the bound space, and the handles behind their DIDs. */
-	private members: string[] | null = null
-	private handles = new Map<string, Actor>()
-	private loadingMembers = false
 
 	/**
 	 * Whether this tab is on screen.
@@ -91,10 +86,7 @@ export class AtVaultSettingTab extends PluginSettingTab {
 			}
 		}))
 
-		if (current) {
-			this.renderName(containerEl, current)
-			this.renderSharing(containerEl, current)
-		}
+		if (current) this.renderName(containerEl, current)
 	}
 
 	/** Read the names of every listed space, so the dropdown is legible. */
@@ -105,6 +97,62 @@ export class AtVaultSettingTab extends PluginSettingTab {
 			const info = await this.plugin.vaultName(uri).catch(() => undefined)
 			if (info) this.names.set(uri, info.name)
 		})).then(() => this.refresh())
+	}
+
+	/**
+	 * What the vault is doing, and what went wrong last time.
+	 *
+	 * The status bar has room for one word and a Notice is gone in twelve
+	 * seconds, so a sync that failed while nobody was looking used to leave no
+	 * trace outside the developer console. This is where that goes now.
+	 */
+	private renderStatus(containerEl: HTMLElement): void {
+		const status = this.plugin.syncStatus()
+		if (!status) {
+			new Setting(containerEl).setName('Status').setDesc('Not connected.')
+			return
+		}
+
+		new Setting(containerEl)
+			.setName('Status')
+			.setDesc(describeState(status))
+			.addButton((b) => b.setButtonText('Sync now').onClick(async () => {
+				await this.plugin.syncNow()
+				this.display()
+			}))
+			.addButton((b) => b.setButtonText('Refresh').onClick(() => this.display()))
+
+		if (status.lastError) {
+			const row = new Setting(containerEl).setName('Last error').setDesc(status.lastError)
+			row.nameEl.addClass('atvault-error')
+		}
+
+		new Setting(containerEl)
+			.setName('Documents')
+			.setDesc(
+				`${status.tracked} tracked` +
+				(status.unsent > 0 ? ` · ${status.unsent} waiting to be published` : '') +
+				(status.deferred > 0 ? ` · ${status.deferred} not downloaded` : ''),
+			)
+
+		// The cursor is how far through the Space's history we are. Meaningless
+		// to a user, and the first thing worth seeing when a sync misbehaves.
+		new Setting(containerEl)
+			.setName('Synced through')
+			.setDesc(status.cursor ?? 'nothing yet — the next sync reads the whole Space')
+
+		if (status.activity.length === 0) return
+
+		new Setting(containerEl).setName('Recent activity').setHeading()
+		const list = containerEl.createDiv({ cls: 'atvault-activity' })
+		for (const entry of status.activity.slice(0, 12)) {
+			const row = list.createDiv({ cls: 'atvault-activity-row' })
+			row.createSpan({ text: since(entry.at), cls: 'atvault-activity-when' })
+			row.createSpan({
+				text: entry.message,
+				cls: entry.severity === 'warn' ? 'atvault-error' : 'atvault-activity-message',
+			})
+		}
 	}
 
 	private renderName(containerEl: HTMLElement, space: string): void {
@@ -128,85 +176,6 @@ export class AtVaultSettingTab extends PluginSettingTab {
 					new Notice(`atvault: could not rename — ${describeError(err)}`, 12_000)
 				}
 			}))
-	}
-
-	private renderSharing(containerEl: HTMLElement, space: string): void {
-		new Setting(containerEl).setName('Sharing').setHeading()
-
-		if (this.members === null) {
-			const row = new Setting(containerEl).setName('Shared with').setDesc('Checking…')
-			if (!this.loadingMembers) {
-				this.loadingMembers = true
-				void this.plugin.members(space)
-					.then(async (dids) => {
-						this.members = dids
-						this.handles = await this.plugin.directory.describe(dids)
-					})
-					.catch((err) => { row.setDesc(describeError(err)) })
-					.finally(() => { this.loadingMembers = false; this.refresh() })
-			}
-		} else if (this.members.length === 0) {
-			new Setting(containerEl)
-				.setName('Shared with')
-				.setDesc('Nobody yet. Anyone you add can read this vault.')
-		} else {
-			for (const did of this.members) {
-				const actor = this.handles.get(did)
-				new Setting(containerEl)
-					.setName(actor ? `@${actor.handle}` : did)
-					.setDesc(actor?.displayName ?? did)
-					.addButton((b) => b.setButtonText('Remove').setWarning().onClick(async () => {
-						try {
-							await this.plugin.unshare(space, did)
-							this.members = null
-							new Notice('atvault: removed.')
-							this.refresh()
-						} catch (err) {
-							new Notice(`atvault: could not remove — ${describeError(err)}`, 12_000)
-						}
-					}))
-			}
-		}
-
-		// A handle typed here has to become a DID, which is what the member list
-		// actually holds. Picking from the suggestions carries the DID across;
-		// typing one in full is resolved on the way through.
-		let picked: Actor | null = null
-		let typed = ''
-		new Setting(containerEl)
-			.setName('Add someone')
-			.setDesc('They will be able to read every note in this vault.')
-			.addText((t) => {
-				t.setPlaceholder('handle or DID')
-				t.onChange((v) => { typed = v; picked = null })
-				new HandleSuggest(this.app, t.inputEl, this.plugin.directory, (actor) => {
-					picked = actor
-					typed = actor.handle
-				})
-			})
-			.addButton((b) => b.setCta().setButtonText('Add').onClick(async () => {
-				const did = picked?.did ?? (typed.trim().startsWith('did:') ? typed.trim() : null)
-				if (!did) {
-					new Notice('atvault: pick someone from the list, or paste their DID.', 10_000)
-					return
-				}
-				try {
-					await this.plugin.share(space, did)
-					this.members = null
-					new Notice('atvault: shared.')
-					this.refresh()
-				} catch (err) {
-					new Notice(`atvault: could not share — ${describeError(err)}`, 12_000)
-				}
-			}))
-
-		new Setting(containerEl)
-			.setName('What sharing does today')
-			.setDesc(
-				'Members can read this vault. Opening a vault someone else shared with you is ' +
-				'not built yet — it needs permission to reach spaces anchored on another ' +
-				'account, and a place to put their notes.',
-			)
 	}
 
 	override display(): void {
@@ -235,7 +204,13 @@ export class AtVaultSettingTab extends PluginSettingTab {
 			new Setting(containerEl)
 				.setName('Handle or DID')
 				.setDesc('Opens your browser to authorise this vault.')
-				.addText((t) => t.setPlaceholder('you.bsky.social').onChange((v) => { handle = v }))
+				.addText((t) => {
+					t.setPlaceholder('you.bsky.social')
+					t.onChange((v) => { handle = v })
+					// A mistyped handle fails at sign-in with nothing useful to say,
+					// so it is worth turning into a list to pick from.
+					new HandleSuggest(this.app, t.inputEl, this.plugin.directory, (actor) => { handle = actor.handle })
+				})
 				.addButton((b) => b.setCta().setButtonText('Connect').onClick(() => void this.plugin.beginLogin(handle)))
 		}
 
@@ -267,6 +242,8 @@ export class AtVaultSettingTab extends PluginSettingTab {
 				  'read all of it.')
 
 		new Setting(containerEl).setName('Sync').setHeading()
+
+		this.renderStatus(containerEl)
 
 		new Setting(containerEl)
 			.setName('Device name')
@@ -319,6 +296,23 @@ export class AtVaultSettingTab extends PluginSettingTab {
 					}))
 		}
 	}
+}
+
+function describeState(status: { state: string; lastSyncAt: number | null; pollDelayMs: number }): string {
+	const last = status.lastSyncAt ? `last synced ${since(status.lastSyncAt)}` : 'not synced yet'
+	const next = status.state === 'offline'
+		? 'retrying'
+		: `checking again in ${Math.round(status.pollDelayMs / 1000)}s`
+	return `${status.state} · ${last} · ${next}`
+}
+
+/** Rough is fine here; the point is "recently" versus "a while ago". */
+function since(at: number): string {
+	const seconds = Math.max(0, Math.round((Date.now() - at) / 1000))
+	if (seconds < 60) return `${seconds}s ago`
+	const minutes = Math.round(seconds / 60)
+	if (minutes < 60) return `${minutes}m ago`
+	return `${Math.round(minutes / 60)}h ago`
 }
 
 /** `at://did:plc:xyz/space/blog.brookie.vault.space/3kabc` reads better as its key. */

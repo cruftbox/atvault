@@ -34,6 +34,10 @@ export class DocIndex {
     return this.claims.get(path)?.[0]
   }
 
+  get size(): number {
+    return this.docs.size
+  }
+
   has(rkey: string): boolean {
     return this.docs.has(rkey)
   }

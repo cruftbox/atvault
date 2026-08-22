@@ -327,29 +327,3 @@ export async function writeVaultInfo(
 		},
 	})
 }
-
-/**
- * Who can read a space.
- *
- * A `member-list` space authorises exactly the DIDs on this list, so adding
- * someone is the whole of sharing on the owner's side. What they can then *do*
- * with it is a separate question their own client has to answer.
- */
-export async function listMembers(agent: AuthedHandler, space: string): Promise<string[]> {
-	const rpc = new Xrpc(agent)
-	return paginate<string>(async (cursor) => {
-		const data = await rpc.get<{ cursor?: string; members: { did: string }[] }>(
-			'com.atproto.simplespace.listMembers',
-			{ space, limit: 500, cursor },
-		)
-		return { cursor: data.cursor, items: (data.members ?? []).map((m) => m.did) }
-	})
-}
-
-export async function addMember(agent: AuthedHandler, space: string, did: string): Promise<void> {
-	await new Xrpc(agent).post('com.atproto.simplespace.addMember', { space, did })
-}
-
-export async function removeMember(agent: AuthedHandler, space: string, did: string): Promise<void> {
-	await new Xrpc(agent).post('com.atproto.simplespace.removeMember', { space, did })
-}
