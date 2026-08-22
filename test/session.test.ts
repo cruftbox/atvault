@@ -276,6 +276,63 @@ describe('VaultSession — opening a note fetches what it embeds', () => {
   })
 })
 
+describe('VaultSession — binding to a Space', () => {
+  /** What selectSpace does: discard sync state, rebind, resume. */
+  const bind = (vault: FakeVault, space: MemoryBackend, saved: SyncState[]) =>
+    new VaultSession(vault, space, hostSaving(saved), options, emptyState()).resume()
+
+  it('publishes the working copy into a Space that is empty', async () => {
+    const vault = new FakeVault({ 'note.md': 'hello' })
+    const space = new MemoryBackend()
+    await bind(vault, space, [])
+
+    expect(space.listSync().map((d) => d.record.path)).toEqual(['note.md'])
+  })
+
+  it('does not publish a second document at a path the Space already holds', async () => {
+    // The regression this guards: scanning before pulling published every local
+    // file blind, so binding to a populated Space produced two documents at one
+    // path — which no amount of later reconciling can merge back together.
+    const other = new FakeVault({ 'note.md': 'their version' })
+    const space = new MemoryBackend()
+    await new VaultSession(other, space, hostSaving([]), options).resume()
+
+    const mine = new FakeVault({ 'note.md': 'my version' })
+    await bind(mine, space, [])
+
+    const atNotePath = space.listSync().filter((d) => d.record.path === 'note.md')
+    expect(atNotePath).toHaveLength(1)
+  })
+
+  it('merges with a populated Space rather than replacing or duplicating it', async () => {
+    const other = new FakeVault({ 'note.md': 'their version', 'only-theirs.md': 't' })
+    const space = new MemoryBackend()
+    await new VaultSession(other, space, hostSaving([]), options).resume()
+
+    const mine = new FakeVault({ 'note.md': 'my version', 'only-mine.md': 'm' })
+    await bind(mine, space, [])
+
+    // Both sides' documents survive, and the one genuine collision is kept as a
+    // conflict copy rather than one version quietly winning.
+    expect((await mine.list()).sort()).toEqual([
+      'note (conflict from laptop 2026-08-22).md',
+      'note.md',
+      'only-mine.md',
+      'only-theirs.md',
+    ])
+    expect(await mine.read('note.md')).toBe('my version')
+  })
+
+  it('adopts rather than republishes when both sides already agree', async () => {
+    const space = new MemoryBackend()
+    await new VaultSession(new FakeVault({ 'note.md': 'same' }), space, hostSaving([]), options).resume()
+
+    await bind(new FakeVault({ 'note.md': 'same' }), space, [])
+
+    expect(space.listSync()).toHaveLength(1)
+  })
+})
+
 describe('VaultSession — polling cadence', () => {
   const settle = () => new Promise((r) => setTimeout(r, 0))
   // pollMs is the ceiling, activePollMs the floor.

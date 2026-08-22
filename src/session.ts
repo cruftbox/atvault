@@ -187,13 +187,19 @@ export class VaultSession {
    * it. The scan trusts recorded mtimes, so it reads only what actually moved.
    */
   async resume(): Promise<void> {
+    // Pull first, then scan — the same ordering everything else rests on, and it
+    // matters most here. Scanning first publishes every untracked file blind,
+    // which on a Space we have no sync state for means publishing a second
+    // document at a path the Space already holds. Pulling first pairs the two by
+    // path, so a first look at a Space merges with it instead of duplicating it.
+    await this.sync()
     this.setStatus('syncing')
     try {
       await this.engine.scanLocal()
     } catch (err) {
       console.error('[atvault] startup scan failed', err)
     }
-    await this.sync()
+    this.setStatus('idle')
   }
 
   /** Enumerate both sides completely. First run, and after switching spaces. */
