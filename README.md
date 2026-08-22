@@ -33,6 +33,8 @@ plugin loads inert and reports "not connected".
 | Attachments as blobs | done, untested against a live PDS |
 | Lazy fetch for large attachments | done, untested against a live PDS |
 | Inline-to-blob spill for large text | schema only |
+| Naming a vault, and sharing it by member list | done, untested against a live PDS |
+| Opening a vault someone shared with you | not started |
 | Mount points, migration, sync-state UI | not started |
 
 `npm test` · `npm run build` · `npm run dev`
@@ -218,6 +220,36 @@ and any call into them crashes the plugin, so `@atproto/oauth-client-node` is ou
 and the transport is `requestUrl`. esbuild is set to `platform: browser` so an
 accidental `node:crypto` import is a build error rather than a crash on someone's
 phone.
+
+**A vault's name lives in the vault.** The protocol gives a space no name of its
+own: `simplespace` config carries only policy and app access, and the `name` in a
+space type declaration names the *type*, so every atvault space would read alike
+— which is exactly why several of them are indistinguishable in a list. The name
+is therefore a singleton record inside the space itself, not a note-to-self in
+local settings. It survives a reinstall, it is the same on every device, and
+everyone the space is shared with sees the name its owner gave it. The cost is a
+second collection, which the scope has to name and the space type has to declare.
+
+**Sharing is a member list, and only half of it is ours.** A `member-list` space
+authorises exactly the DIDs on its list, so adding someone is the whole of
+sharing on the owner's side — `addMember`, `removeMember`, `listMembers`, all
+covered by the `manage=update` grant we already ask for. The other half is not
+built: opening a space anchored on *someone else's* DID needs `authority=*` in
+the scope, which reaches spaces under any authority and earns a consent-screen
+warning for every user whether they share anything or not. It would also be
+useless on its own, because a space backend reads one member's repo — its own —
+so a guest would see an empty vault. Both belong with per-author subtrees, and
+none of it is worth taking on before a live PDS has confirmed the half that is
+built.
+
+**People are looked up through services we do not run.** Sharing is by DID, which
+nobody can type or recognise, so a handle field completes against a public
+typeahead and a member list resolves its DIDs to handles through a public
+AppView. Both are best-effort and outside the permission model: when they are
+unreachable the field simply stops suggesting and the list shows raw DIDs, and
+nothing about access depends on either. They do see what is typed into them and
+which DIDs are looked up, which is the same trade already made for handle
+resolution at sign-in.
 
 **Privacy.** Spaces give access control, not confidentiality — data in a space is
 not encrypted, and the host and space authority can read it. This gets stated

@@ -1,0 +1,5 @@
+/* The handle under a suggested name, in the "Add someone" field. */
+.atvault-suggest-handle {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}

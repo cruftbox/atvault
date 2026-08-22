@@ -1,0 +1,28 @@
+{
+  "lexicon": 1,
+  "id": "blog.brookie.vault.info",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "literal:self",
+      "description": "What a vault is called. The protocol gives a space no name of its own — a space type declaration names the type, so every vault of this type would read alike — so the name lives here, inside the space, where it travels with it and any client can read it.",
+      "record": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Display name, e.g. 'Work notes'."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "What this vault is for, shown to people it is shared with."
+          },
+          "updatedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

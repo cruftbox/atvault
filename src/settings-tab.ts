@@ -1,5 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting } from 'obsidian'
 import { describeError } from './backend/xrpc'
+import { HandleSuggest } from './handle-suggest'
+import type { Actor } from './platform/directory'
 import type AtVaultPlugin from './main'
 
 export class AtVaultSettingTab extends PluginSettingTab {
@@ -11,6 +13,13 @@ export class AtVaultSettingTab extends PluginSettingTab {
 	private spaces: string[] | null = null
 	private loadingSpaces = false
 	private spacesError: string | null = null
+
+	/** Space URI to the name it carries, once read. */
+	private names = new Map<string, string>()
+	/** Members of the bound space, and the handles behind their DIDs. */
+	private members: string[] | null = null
+	private handles = new Map<string, Actor>()
+	private loadingMembers = false
 
 	/**
 	 * Whether this tab is on screen.
@@ -35,7 +44,9 @@ export class AtVaultSettingTab extends PluginSettingTab {
 
 		const setting = new Setting(containerEl)
 			.setName('Space')
-			.setDesc(current ? shortSpace(current) : 'None — storing notes as public records.')
+			.setDesc(current
+				? this.names.get(current) ?? shortSpace(current)
+				: 'None — storing notes as public records.')
 
 		if (this.spaces === null) {
 			if (this.spacesError) {
@@ -57,7 +68,7 @@ export class AtVaultSettingTab extends PluginSettingTab {
 		} else {
 			setting.addDropdown((d) => {
 				d.addOption('', 'None (public records)')
-				for (const uri of this.spaces!) d.addOption(uri, shortSpace(uri))
+				for (const uri of this.spaces!) d.addOption(uri, this.names.get(uri) ?? shortSpace(uri))
 				d.setValue(current ?? '')
 				d.onChange(async (v) => {
 					await this.plugin.selectSpace(v || null)
@@ -71,6 +82,7 @@ export class AtVaultSettingTab extends PluginSettingTab {
 				const uri = await this.plugin.createSpace()
 				this.spaces = null
 				this.spacesError = null
+				this.names.clear()
 				await this.plugin.selectSpace(uri)
 				new Notice('atvault: space created and bound to this vault.')
 				this.display()
@@ -78,6 +90,123 @@ export class AtVaultSettingTab extends PluginSettingTab {
 				new Notice(`atvault: could not create a space — ${describeError(err)}`, 12_000)
 			}
 		}))
+
+		if (current) {
+			this.renderName(containerEl, current)
+			this.renderSharing(containerEl, current)
+		}
+	}
+
+	/** Read the names of every listed space, so the dropdown is legible. */
+	private loadNames(uris: string[]): void {
+		const missing = uris.filter((uri) => !this.names.has(uri))
+		if (missing.length === 0) return
+		void Promise.all(missing.map(async (uri) => {
+			const info = await this.plugin.vaultName(uri).catch(() => undefined)
+			if (info) this.names.set(uri, info.name)
+		})).then(() => this.refresh())
+	}
+
+	private renderName(containerEl: HTMLElement, space: string): void {
+		let draft = this.names.get(space) ?? ''
+		new Setting(containerEl)
+			.setName('Name')
+			.setDesc('Stored in the space itself, so it is the same on every device and for everyone you share it with.')
+			.addText((t) => t
+				.setPlaceholder('Work notes')
+				.setValue(draft)
+				.onChange((v) => { draft = v }))
+			.addButton((b) => b.setButtonText('Save').onClick(async () => {
+				const name = draft.trim()
+				if (!name) { new Notice('atvault: give the vault a name first.'); return }
+				try {
+					await this.plugin.renameVault(space, { name })
+					this.names.set(space, name)
+					new Notice('atvault: renamed.')
+					this.display()
+				} catch (err) {
+					new Notice(`atvault: could not rename — ${describeError(err)}`, 12_000)
+				}
+			}))
+	}
+
+	private renderSharing(containerEl: HTMLElement, space: string): void {
+		new Setting(containerEl).setName('Sharing').setHeading()
+
+		if (this.members === null) {
+			const row = new Setting(containerEl).setName('Shared with').setDesc('Checking…')
+			if (!this.loadingMembers) {
+				this.loadingMembers = true
+				void this.plugin.members(space)
+					.then(async (dids) => {
+						this.members = dids
+						this.handles = await this.plugin.directory.describe(dids)
+					})
+					.catch((err) => { row.setDesc(describeError(err)) })
+					.finally(() => { this.loadingMembers = false; this.refresh() })
+			}
+		} else if (this.members.length === 0) {
+			new Setting(containerEl)
+				.setName('Shared with')
+				.setDesc('Nobody yet. Anyone you add can read this vault.')
+		} else {
+			for (const did of this.members) {
+				const actor = this.handles.get(did)
+				new Setting(containerEl)
+					.setName(actor ? `@${actor.handle}` : did)
+					.setDesc(actor?.displayName ?? did)
+					.addButton((b) => b.setButtonText('Remove').setWarning().onClick(async () => {
+						try {
+							await this.plugin.unshare(space, did)
+							this.members = null
+							new Notice('atvault: removed.')
+							this.refresh()
+						} catch (err) {
+							new Notice(`atvault: could not remove — ${describeError(err)}`, 12_000)
+						}
+					}))
+			}
+		}
+
+		// A handle typed here has to become a DID, which is what the member list
+		// actually holds. Picking from the suggestions carries the DID across;
+		// typing one in full is resolved on the way through.
+		let picked: Actor | null = null
+		let typed = ''
+		new Setting(containerEl)
+			.setName('Add someone')
+			.setDesc('They will be able to read every note in this vault.')
+			.addText((t) => {
+				t.setPlaceholder('handle or DID')
+				t.onChange((v) => { typed = v; picked = null })
+				new HandleSuggest(this.app, t.inputEl, this.plugin.directory, (actor) => {
+					picked = actor
+					typed = actor.handle
+				})
+			})
+			.addButton((b) => b.setCta().setButtonText('Add').onClick(async () => {
+				const did = picked?.did ?? (typed.trim().startsWith('did:') ? typed.trim() : null)
+				if (!did) {
+					new Notice('atvault: pick someone from the list, or paste their DID.', 10_000)
+					return
+				}
+				try {
+					await this.plugin.share(space, did)
+					this.members = null
+					new Notice('atvault: shared.')
+					this.refresh()
+				} catch (err) {
+					new Notice(`atvault: could not share — ${describeError(err)}`, 12_000)
+				}
+			}))
+
+		new Setting(containerEl)
+			.setName('What sharing does today')
+			.setDesc(
+				'Members can read this vault. Opening a vault someone else shared with you is ' +
+				'not built yet — it needs permission to reach spaces anchored on another ' +
+				'account, and a place to put their notes.',
+			)
 	}
 
 	override display(): void {

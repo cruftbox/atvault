@@ -1,5 +1,5 @@
 import type { BlobRef, DocumentRecord, RemoteDoc } from '../model/document'
-import { NSID_DOCUMENT } from '../model/nsids'
+import { NSID_DOCUMENT, NSID_INFO } from '../model/nsids'
 import { mapWrites, paginate, pullByRevision } from './spine'
 import type { DocMeta, PullResult, SpaceBackend, WriteOp, WriteResult } from './types'
 import { Xrpc, XrpcError, type AuthedHandler } from './xrpc'
@@ -263,4 +263,93 @@ export async function createVaultSpace(agent: AuthedHandler, spaceType: string, 
 		appAccess: { $type: 'com.atproto.simplespace.defs#open' },
 	})
 	return res.uri
+}
+
+/** What a vault is called, as it is stored in the space. */
+export interface VaultInfo {
+	name: string
+	description?: string
+}
+
+/** A singleton: one name per vault, per the lexicon's `literal:self` key. */
+const INFO_RKEY = 'self'
+
+/**
+ * The name a space carries, or undefined if it has not been given one.
+ *
+ * Read from inside the space rather than kept locally, so that a name means the
+ * same thing to everyone the space is shared with, and so it survives a
+ * reinstall. An unnamed space is the ordinary case, not a failure.
+ */
+export async function readVaultInfo(
+	agent: AuthedHandler,
+	did: string,
+	space: string,
+): Promise<VaultInfo | undefined> {
+	const rpc = new Xrpc(agent)
+	try {
+		const data = await rpc.get<{ value?: Record<string, unknown> }>(
+			'com.atproto.space.getRecord',
+			{ space, repo: did, collection: NSID_INFO, rkey: INFO_RKEY },
+		)
+		const value = data?.value
+		if (!value || typeof value['name'] !== 'string') return undefined
+		const description = value['description']
+		return {
+			name: value['name'],
+			...(typeof description === 'string' ? { description } : {}),
+		}
+	} catch (err) {
+		// No name yet. Anything else is a real failure and stays one.
+		if (err instanceof XrpcError && /RecordNotFound|NotFound/i.test(err.body)) return undefined
+		throw err
+	}
+}
+
+export async function writeVaultInfo(
+	agent: AuthedHandler,
+	did: string,
+	space: string,
+	info: VaultInfo,
+	nowIso: string,
+): Promise<void> {
+	const rpc = new Xrpc(agent)
+	await rpc.post('com.atproto.space.putRecord', {
+		space,
+		repo: did,
+		collection: NSID_INFO,
+		rkey: INFO_RKEY,
+		record: {
+			$type: NSID_INFO,
+			name: info.name,
+			...(info.description ? { description: info.description } : {}),
+			updatedAt: nowIso,
+		},
+	})
+}
+
+/**
+ * Who can read a space.
+ *
+ * A `member-list` space authorises exactly the DIDs on this list, so adding
+ * someone is the whole of sharing on the owner's side. What they can then *do*
+ * with it is a separate question their own client has to answer.
+ */
+export async function listMembers(agent: AuthedHandler, space: string): Promise<string[]> {
+	const rpc = new Xrpc(agent)
+	return paginate<string>(async (cursor) => {
+		const data = await rpc.get<{ cursor?: string; members: { did: string }[] }>(
+			'com.atproto.simplespace.listMembers',
+			{ space, limit: 500, cursor },
+		)
+		return { cursor: data.cursor, items: (data.members ?? []).map((m) => m.did) }
+	})
+}
+
+export async function addMember(agent: AuthedHandler, space: string, did: string): Promise<void> {
+	await new Xrpc(agent).post('com.atproto.simplespace.addMember', { space, did })
+}
+
+export async function removeMember(agent: AuthedHandler, space: string, did: string): Promise<void> {
+	await new Xrpc(agent).post('com.atproto.simplespace.removeMember', { space, did })
 }

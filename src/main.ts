@@ -1,10 +1,14 @@
-import { Notice, Plugin, TFile, type TAbstractFile } from 'obsidian'
+import { Notice, Plugin, requestUrl, TFile, type TAbstractFile } from 'obsidian'
 import { beginLogin, completeLogin, resumeLogin, sessionScope, signOut as oauthSignOut } from './auth/oauth'
 import { MemoryBackend } from './backend/memory'
 import { backendFor } from './backend/select'
-import { createVaultSpace, listVaultSpaces } from './backend/spaces'
+import {
+	addMember, createVaultSpace, listMembers, listVaultSpaces, readVaultInfo, removeMember,
+	writeVaultInfo, type VaultInfo,
+} from './backend/spaces'
 import type { SpaceBackend } from './backend/types'
 import { SPACE_TYPE } from './model/nsids'
+import { PublicDirectory, type Directory } from './platform/directory'
 import { ObsidianVault } from './platform/obsidian-vault'
 import { VaultSession, type SessionHost } from './session'
 import { AtVaultSettingTab } from './settings-tab'
@@ -137,6 +141,43 @@ export default class AtVaultPlugin extends Plugin {
 	async createSpace(): Promise<string> {
 		if (!this.agent) throw new Error('not connected')
 		return createVaultSpace(this.agent, SPACE_TYPE)
+	}
+
+	/**
+	 * Handle lookup, for the fields that take a person.
+	 *
+	 * Deliberately goes through `requestUrl` rather than `fetch`: it is not
+	 * subject to CORS, so a directory that has not thought about browser clients
+	 * still works, and on mobile there is nothing else to use anyway.
+	 */
+	readonly directory: Directory = new PublicDirectory(
+		async (url) => (await requestUrl({ url })).json,
+	)
+
+	/** What this vault is called, as stored in the space itself. */
+	async vaultName(uri: string): Promise<VaultInfo | undefined> {
+		if (!this.agent || !this.atSettings.did) return undefined
+		return readVaultInfo(this.agent, this.atSettings.did, uri)
+	}
+
+	async renameVault(uri: string, info: VaultInfo): Promise<void> {
+		if (!this.agent || !this.atSettings.did) throw new Error('not connected')
+		await writeVaultInfo(this.agent, this.atSettings.did, uri, info, new Date().toISOString())
+	}
+
+	async members(uri: string): Promise<string[]> {
+		if (!this.agent) throw new Error('not connected')
+		return listMembers(this.agent, uri)
+	}
+
+	async share(uri: string, did: string): Promise<void> {
+		if (!this.agent) throw new Error('not connected')
+		await addMember(this.agent, uri, did)
+	}
+
+	async unshare(uri: string, did: string): Promise<void> {
+		if (!this.agent) throw new Error('not connected')
+		await removeMember(this.agent, uri, did)
 	}
 
 	async signOut(): Promise<void> {

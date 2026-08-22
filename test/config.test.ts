@@ -30,10 +30,20 @@ describe('space scope', () => {
     expect(SPACE_SCOPE.startsWith(`space:${SPACE_TYPE}?`)).toBe(true)
   })
 
-  it('names the collection, because the default comes from a declaration the server resolves', async () => {
+  it('names every collection, because the default comes from a declaration the server resolves', async () => {
     const { SPACE_SCOPE } = await import('../src/auth/config')
-    const { NSID_DOCUMENT } = await import('../src/model/nsids')
-    expect(params(SPACE_SCOPE).get('collection')).toBe(NSID_DOCUMENT)
+    const { NSID_DOCUMENT, NSID_INFO } = await import('../src/model/nsids')
+    // Documents, and the record carrying what the vault is called. A collection
+    // the scope does not name is one the vault cannot write.
+    expect(params(SPACE_SCOPE).getAll('collection')).toEqual([NSID_DOCUMENT, NSID_INFO])
+  })
+
+  it('declares the name record in the space type, so a host resolves it as ours', async () => {
+    const { LEXICONS } = await import('../src/model/lexicons')
+    const { NSID_INFO } = await import('../src/model/nsids')
+    const space = LEXICONS['blog.brookie.vault.space'] as { defs: { main: { collections: string[] } } }
+    expect(space.defs.main.collections).toContain(NSID_INFO)
+    expect(LEXICONS[NSID_INFO]).toBeDefined()
   })
 
   it('asks to create and update spaces, without which no vault can be made or shared', async () => {

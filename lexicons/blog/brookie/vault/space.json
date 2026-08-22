@@ -7,7 +7,10 @@
       "description": "A vault of Markdown documents, presented as files and folders by clients such as Obsidian.",
       "key": "tid",
       "name": "atvault Vault",
-      "collections": ["blog.brookie.vault.document"]
+      "collections": [
+        "blog.brookie.vault.document",
+        "blog.brookie.vault.info"
+      ]
     }
   }
 }

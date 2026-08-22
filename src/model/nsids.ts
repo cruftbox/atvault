@@ -14,6 +14,18 @@ const AUTHORITY = 'blog.brookie.vault'
 
 export const NSID_DOCUMENT = `${AUTHORITY}.document` as const
 
+/**
+ * What a vault is called.
+ *
+ * A singleton record inside the space, because the protocol gives a space no
+ * name of its own: `simplespace` config carries only policy and app access, and
+ * the `name` in a space type declaration names the *type*, so every vault would
+ * read alike. Keeping it in the space means it travels with the space and is
+ * visible to everyone it is shared with, rather than being a note-to-self on one
+ * device.
+ */
+export const NSID_INFO = `${AUTHORITY}.info` as const
+
 /** Reserved for v0.2, when relationships stop being Markdown-only syntax. */
 export const NSID_LINK = `${AUTHORITY}.link` as const
 

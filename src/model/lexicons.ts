@@ -1,6 +1,7 @@
 import documentSchema from '../../lexicons/blog/brookie/vault/document.json'
+import infoSchema from '../../lexicons/blog/brookie/vault/info.json'
 import spaceSchema from '../../lexicons/blog/brookie/vault/space.json'
-import { NSID_DOCUMENT, SPACE_TYPE } from './nsids'
+import { NSID_DOCUMENT, NSID_INFO, SPACE_TYPE } from './nsids'
 
 export const LEXICON_COLLECTION = 'com.atproto.lexicon.schema'
 
@@ -8,6 +9,7 @@ export const LEXICON_COLLECTION = 'com.atproto.lexicon.schema'
 export const LEXICONS: Record<string, unknown> = {
 	[SPACE_TYPE]: spaceSchema,
 	[NSID_DOCUMENT]: documentSchema,
+	[NSID_INFO]: infoSchema,
 }
 
 /**

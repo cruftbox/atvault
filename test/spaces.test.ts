@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createVaultSpace, listVaultSpaces, SpacesBackend } from '../src/backend/spaces'
-import { NSID_DOCUMENT, SPACE_TYPE } from '../src/model/nsids'
+import {
+  addMember, createVaultSpace, listMembers, listVaultSpaces, readVaultInfo, removeMember,
+  SpacesBackend, writeVaultInfo,
+} from '../src/backend/spaces'
+import { NSID_DOCUMENT, NSID_INFO, SPACE_TYPE } from '../src/model/nsids'
 import type { DocumentRecord } from '../src/model/document'
 
 const DID = 'did:plc:gytmd6qtieop5agehwy3oajn'
@@ -239,5 +242,90 @@ describe('space management', () => {
     expect(body.type).toBe(SPACE_TYPE)
     expect(body.policy.$type).toBe('com.atproto.simplespace.defs#memberListPolicy')
     expect(body.appAccess.$type).toBe('com.atproto.simplespace.defs#open')
+  })
+})
+
+
+describe('what a vault is called', () => {
+  let agent: FakeAgent
+
+  beforeEach(() => { agent = new FakeAgent() })
+
+  it('reads the name from a record inside the space, not from anywhere local', async () => {
+    agent.responses['com.atproto.space.getRecord'] = {
+      cid: 'bafy1', value: { $type: NSID_INFO, name: 'Work notes', description: 'Q3 planning' },
+    }
+
+    expect(await readVaultInfo(agent, DID, SPACE)).toEqual({ name: 'Work notes', description: 'Q3 planning' })
+
+    const p = agent.paramsOf('com.atproto.space.getRecord')
+    expect(p.get('collection')).toBe(NSID_INFO)
+    // A singleton, per the lexicon's literal:self key.
+    expect(p.get('rkey')).toBe('self')
+    expect(p.get('space')).toBe(SPACE)
+  })
+
+  it('treats an unnamed space as unnamed rather than broken', async () => {
+    agent.statuses['com.atproto.space.getRecord'] = 400
+    agent.responses['com.atproto.space.getRecord'] = { error: 'RecordNotFound' }
+
+    expect(await readVaultInfo(agent, DID, SPACE)).toBeUndefined()
+  })
+
+  it('does not hide a real failure behind "unnamed"', async () => {
+    agent.statuses['com.atproto.space.getRecord'] = 401
+    agent.responses['com.atproto.space.getRecord'] = { error: 'AuthMissing' }
+
+    await expect(readVaultInfo(agent, DID, SPACE)).rejects.toThrow()
+  })
+
+  it('ignores a record that carries no name', async () => {
+    agent.responses['com.atproto.space.getRecord'] = { cid: 'bafy1', value: { $type: NSID_INFO } }
+
+    expect(await readVaultInfo(agent, DID, SPACE)).toBeUndefined()
+  })
+
+  it('writes the name into the space, stamped', async () => {
+    await writeVaultInfo(agent, DID, SPACE, { name: 'Work notes' }, '2026-08-22T06:00:00.000Z')
+
+    const body = agent.bodyOf('com.atproto.space.putRecord')
+    expect(body).toMatchObject({
+      space: SPACE, repo: DID, collection: NSID_INFO, rkey: 'self',
+      record: { $type: NSID_INFO, name: 'Work notes', updatedAt: '2026-08-22T06:00:00.000Z' },
+    })
+    // An absent description is absent, not an empty string.
+    expect(body.record).not.toHaveProperty('description')
+  })
+})
+
+describe('sharing a vault', () => {
+  let agent: FakeAgent
+
+  beforeEach(() => { agent = new FakeAgent() })
+
+  it('lists the members a space authorises', async () => {
+    agent.responses['com.atproto.simplespace.listMembers'] = {
+      members: [{ did: 'did:plc:aaa' }, { did: 'did:plc:bbb' }],
+    }
+
+    expect(await listMembers(agent, SPACE)).toEqual(['did:plc:aaa', 'did:plc:bbb'])
+    expect(agent.paramsOf('com.atproto.simplespace.listMembers').get('space')).toBe(SPACE)
+  })
+
+  it('drains every page of a long member list', async () => {
+    agent.pages['com.atproto.simplespace.listMembers'] = [
+      { cursor: 'p2', members: [{ did: 'did:plc:aaa' }] },
+      { members: [{ did: 'did:plc:bbb' }] },
+    ]
+
+    expect(await listMembers(agent, SPACE)).toEqual(['did:plc:aaa', 'did:plc:bbb'])
+  })
+
+  it('adds and removes by DID, which is what the member list holds', async () => {
+    await addMember(agent, SPACE, 'did:plc:aaa')
+    expect(agent.bodyOf('com.atproto.simplespace.addMember')).toEqual({ space: SPACE, did: 'did:plc:aaa' })
+
+    await removeMember(agent, SPACE, 'did:plc:aaa')
+    expect(agent.bodyOf('com.atproto.simplespace.removeMember')).toEqual({ space: SPACE, did: 'did:plc:aaa' })
   })
 })
