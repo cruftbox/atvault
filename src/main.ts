@@ -41,7 +41,7 @@ export default class AtVaultPlugin extends Plugin {
 			void this.finishLogin(params as Record<string, string>)
 		})
 
-		this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.session?.sync() })
+		this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.session?.syncNow() })
 		this.addCommand({
 			id: 'download-attachments',
 			name: 'Download all pending attachments',
@@ -185,10 +185,9 @@ export default class AtVaultPlugin extends Plugin {
 		return {
 			notice: (severity, message) => new Notice(`atvault: ${message}`, severity === 'warn' ? 12_000 : 6_000),
 			status: (text) => this.statusBar.setText(text),
-			every: (ms, fn) => {
-				const handle = window.setInterval(fn, ms)
-				this.registerInterval(handle)
-				return () => window.clearInterval(handle)
+			schedule: (ms, fn) => {
+				const handle = window.setTimeout(fn, ms)
+				return () => window.clearTimeout(handle)
 			},
 			save: async (state: SyncState) => {
 				this.atSettings.syncState = state
@@ -233,7 +232,11 @@ export default class AtVaultPlugin extends Plugin {
 		this.registerEvent(this.app.workspace.on('file-open', (file) => {
 			if (file) void this.session?.opened(file.path, () => this.app.vault.cachedRead(file))
 		}))
+		// Switching away is the moment to publish: the alternative is holding an
+		// edit until the next poll on a vault nobody is looking at.
 		this.registerDomEvent(window, 'blur', () => void this.session?.flush())
+		// Coming back is the moment to pull, for the same reason in reverse.
+		this.registerDomEvent(window, 'focus', () => void this.session?.focused())
 
 		this.session.start()
 	}

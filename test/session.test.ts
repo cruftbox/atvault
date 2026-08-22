@@ -21,7 +21,7 @@ function fakeHost() {
   const host: SessionHost = {
     notice: (severity, message) => { notices.push({ severity, message }) },
     status: (text) => { status = text },
-    every: (ms, fn) => {
+    schedule: (ms, fn) => {
       const timer = { ms, fn }
       timers.push(timer)
       return () => { timers.splice(timers.indexOf(timer), 1) }
@@ -273,6 +273,143 @@ describe('VaultSession — opening a note fetches what it embeds', () => {
     await session.downloadAll()
 
     expect(h.notices.map((n) => n.message)).toEqual(['Nothing pending.'])
+  })
+})
+
+describe('VaultSession — polling cadence', () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+  // pollMs is the ceiling, activePollMs the floor.
+  const cadence = { ...options, pollMs: 40_000, activePollMs: 5_000 }
+
+  function live() {
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'note.md': 'hello' })
+    const h = fakeHost()
+    const session = new VaultSession(vault, space, h.host, cadence)
+    return { space, vault, h, session }
+  }
+
+  /** Fire the pending timer and let the sync it starts finish. */
+  async function fire(h: ReturnType<typeof fakeHost>) {
+    const timer = h.timers[0]!
+    timer.fn()
+    await settle()
+  }
+
+  it('starts fast', () => {
+    const { session, h } = live()
+    session.start()
+
+    expect(h.timers).toHaveLength(1)
+    expect(h.timers[0]!.ms).toBe(5_000)
+  })
+
+  it('backs off while nothing is happening, up to the ceiling', async () => {
+    const { session, h } = live()
+    session.start()
+
+    const seen: number[] = []
+    for (let i = 0; i < 5; i++) {
+      seen.push(h.timers[0]!.ms)
+      await fire(h)
+    }
+
+    expect(seen).toEqual([5_000, 10_000, 20_000, 40_000, 40_000])
+  })
+
+  it('drops back to fast the moment a file is edited', async () => {
+    const { session, h } = live()
+    session.start()
+    await fire(h)
+    await fire(h)
+    expect(h.timers[0]!.ms).toBe(20_000)
+
+    session.touch('note.md')
+
+    expect(h.timers[0]!.ms).toBe(5_000)
+  })
+
+  it('drops back to fast when a poll finds a remote change', async () => {
+    const space = new MemoryBackend()
+    const h = fakeHost()
+    const session = new VaultSession(new FakeVault(), space, h.host, cadence)
+    session.start()
+    await fire(h)
+    await fire(h)
+    expect(h.timers[0]!.ms).toBe(20_000)
+
+    // Another device publishes a note.
+    await new VaultSession(new FakeVault({ 'from-phone.md': 'hi' }), space, fakeHost().host, cadence).fullSync()
+    await fire(h)
+
+    expect(h.timers[0]!.ms).toBe(5_000)
+  })
+
+  it('keeps exactly one timer alive, and none after dispose', async () => {
+    const { session, h } = live()
+    session.start()
+    await fire(h)
+    session.touch('note.md')
+    await fire(h)
+
+    expect(h.timers).toHaveLength(1)
+    await session.dispose()
+    expect(h.timers).toEqual([])
+  })
+
+  it('syncs on returning to the foreground', async () => {
+    const space = new MemoryBackend()
+    const vault = new FakeVault()
+    const h = fakeHost()
+    const session = new VaultSession(vault, space, h.host, cadence)
+    session.start()
+    await fire(h)
+    await fire(h)
+
+    await new VaultSession(new FakeVault({ 'elsewhere.md': 'written' }), space, fakeHost().host, cadence).fullSync()
+    await session.focused()
+
+    expect(await vault.read('elsewhere.md')).toBe('written')
+    expect(h.timers[0]!.ms).toBe(5_000)
+  })
+})
+
+describe('VaultSession — commit rate', () => {
+  it('publishes an edit once typing pauses', async () => {
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'note.md': 'hello' })
+    const session = new VaultSession(vault, space, fakeHost().host, { ...options, idleMs: 5 })
+    await session.fullSync()
+
+    await vault.write('note.md', 'typed something')
+    session.touch('note.md')
+    await new Promise((r) => setTimeout(r, 30))
+
+    expect(space.listSync()[0]!.record.content).toBe('typed something')
+  })
+
+  it('does not commit again inside the floor, but never loses the edit', async () => {
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'note.md': 'hello' })
+    const session = new VaultSession(vault, space, fakeHost().host,
+      { ...options, idleMs: 5, minCommitMs: 60_000 })
+    await session.fullSync()
+
+    await vault.write('note.md', 'first')
+    session.touch('note.md')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(space.listSync()[0]!.record.content).toBe('first')
+
+    // Straight back to typing. The idle timer must not fire again inside the
+    // floor, or stop-start typing becomes a commit every few seconds.
+    await vault.write('note.md', 'second')
+    session.touch('note.md')
+    await new Promise((r) => setTimeout(r, 30))
+    expect(space.listSync()[0]!.record.content).toBe('first')
+
+    // Closing the vault ignores the floor, because the alternative is losing it.
+    await session.dispose()
+    expect(space.listSync()[0]!.record.content).toBe('second')
   })
 })
 

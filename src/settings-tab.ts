@@ -148,15 +148,15 @@ export class AtVaultSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Commit after')
-			.setDesc('Seconds of no typing before edits are committed.')
+			.setDesc('Seconds of no typing before edits are published. Bursts are still batched, so this cannot commit more than once every 15 seconds on its own.')
 			.addSlider((s) => s
 				.setLimits(2, 60, 1).setDynamicTooltip()
 				.setValue(this.plugin.atSettings.idleSeconds)
 				.onChange(async (v) => { this.plugin.atSettings.idleSeconds = v; await this.plugin.persistSettings() }))
 
 		new Setting(containerEl)
-			.setName('Check for changes every')
-			.setDesc('Seconds between polls for remote changes.')
+			.setName('Check for changes at most every')
+			.setDesc('How long between checks once a vault is idle. While you are editing, atvault checks every few seconds.')
 			.addSlider((s) => s
 				.setLimits(15, 300, 5).setDynamicTooltip()
 				.setValue(this.plugin.atSettings.pollSeconds)

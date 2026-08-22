@@ -105,8 +105,13 @@ export class SyncEngine {
     }
   }
 
-  /** Pull remote changes and apply them, resolving against local edits. */
-  pull(): Promise<void> {
+  /**
+   * Pull remote changes and apply them, resolving against local edits.
+   *
+   * Reports whether anything actually moved, which is what lets a caller poll
+   * quickly while a vault is live and back off once it goes quiet.
+   */
+  pull(): Promise<boolean> {
     return this.serialize(() => this.pullLocked())
   }
 
@@ -165,7 +170,7 @@ export class SyncEngine {
     })
   }
 
-  private async pullLocked(): Promise<void> {
+  private async pullLocked(): Promise<boolean> {
     this.forgetRemote()
     const result = await this.backend.pull(this.cursor)
     if (result.reset) {
@@ -187,7 +192,7 @@ export class SyncEngine {
       this.cursor = null
       await this.fullSyncLocked()
       this.cursor = result.cursor
-      return
+      return true
     }
 
     for (const doc of result.changed) {
@@ -198,6 +203,7 @@ export class SyncEngine {
       await this.reconcileOne({ rkey, remoteKnown: true })
     }
     this.cursor = result.cursor
+    return result.changed.length > 0 || result.deleted.length > 0
   }
 
   private async fullSyncLocked(): Promise<void> {

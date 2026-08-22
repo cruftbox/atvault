@@ -21,19 +21,41 @@ export type SessionStatus = 'idle' | 'pending' | 'syncing' | 'offline'
 export interface SessionHost {
   notice(severity: 'info' | 'warn', message: string): void
   status(text: string): void
-  /** Run `fn` every `ms` until the returned cancel is called. */
-  every(ms: number, fn: () => void): () => void
+  /**
+   * Run `fn` once, `ms` from now. Returns a cancel.
+   *
+   * One-shot rather than an interval, because the session picks each delay: it
+   * polls quickly while a vault is being edited and backs off once it is not.
+   */
+  schedule(ms: number, fn: () => void): () => void
   save(state: SyncState): Promise<void>
 }
 
 export interface SessionOptions {
   device: string
-  /** Seconds of no typing before edits are committed. */
+  /** How long typing must pause before edits are committed. */
   idleMs: number
-  /** How often to poll for remote changes. */
+  /** The slowest we ever poll, once a vault has gone quiet. */
   pollMs: number
+  /** The fastest we poll, while something is actually happening. */
+  activePollMs?: number
+  /** Floor on how often edits are committed automatically. */
+  minCommitMs?: number
   now?: () => Date
 }
+
+/**
+ * How fast we poll while a vault is live.
+ *
+ * This also sets the ceiling on commit rate during sustained typing, which is
+ * why it is not lower. Our own commit moves the revision, so the next poll
+ * re-derives, and re-deriving reconciles — which publishes whatever newer edits
+ * it finds. The write queue's floor governs the typing path; this governs that
+ * one. Ten seconds is six times quicker than the old fixed poll and still bounds
+ * a hard typing session to a few commits a minute.
+ */
+const ACTIVE_POLL_MS = 10_000
+const MIN_COMMIT_MS = 15_000
 
 /**
  * One vault, bound to one Space, for as long as the binding lasts.
@@ -50,6 +72,7 @@ export class VaultSession {
   private readonly engine: SyncEngine
   private readonly queue: WriteQueue
   private stopPolling: (() => void) | null = null
+  private pollDelay = 0
   private state: SessionStatus = 'idle'
 
   constructor(
@@ -72,16 +95,65 @@ export class VaultSession {
       state,
     )
 
-    this.queue = new WriteQueue(async (paths) => {
-      await this.engine.pushPaths(paths)
-    }, opts.idleMs)
+    this.queue = new WriteQueue(
+      async (paths) => { await this.engine.pushPaths(paths) },
+      opts.idleMs,
+      opts.minCommitMs ?? MIN_COMMIT_MS,
+    )
   }
 
-  /** Begin polling and report ready. */
+  private get activePollMs(): number {
+    return Math.min(this.opts.activePollMs ?? ACTIVE_POLL_MS, this.opts.pollMs)
+  }
+
+  /**
+   * Begin polling and report ready.
+   *
+   * The cadence is adaptive: start fast, double the gap after each poll that
+   * finds nothing, and drop straight back to fast the moment anything happens on
+   * either side. A quiet vault settles to one revision check per `pollMs`; a
+   * live one stays within a few seconds of its other devices.
+   */
   start(): void {
-    this.stopPolling?.()
-    this.stopPolling = this.host.every(this.opts.pollMs, () => void this.sync())
+    this.pollDelay = this.activePollMs
+    this.armPoll()
     this.setStatus('idle')
+  }
+
+  private armPoll(): void {
+    this.stopPolling?.()
+    this.stopPolling = this.host.schedule(this.pollDelay, () => void this.tick())
+  }
+
+  private async tick(): Promise<void> {
+    const moved = await this.sync()
+    this.pollDelay = moved ? this.activePollMs : Math.min(this.pollDelay * 2, this.opts.pollMs)
+    this.armPoll()
+  }
+
+  /** Something happened. Go back to watching closely. */
+  private quicken(): void {
+    if (!this.stopPolling) return
+    this.pollDelay = this.activePollMs
+    this.armPoll()
+  }
+
+  /**
+   * Obsidian came back to the foreground.
+   *
+   * Whatever happened elsewhere while it was in the background is the thing the
+   * user is about to look at, so this is the one moment worth spending a round
+   * trip on unconditionally.
+   */
+  async focused(): Promise<void> {
+    this.quicken()
+    await this.syncNow()
+  }
+
+  /** Sync, committing anything queued rather than waiting for the floor. */
+  async syncNow(): Promise<boolean> {
+    await this.queue.flush()
+    return this.sync()
   }
 
   /**
@@ -91,16 +163,19 @@ export class VaultSession {
    * between a concurrent remote write and a silent overwrite: whatever is already
    * published gets merged into the local copy before that copy is written back.
    */
-  async sync(): Promise<void> {
+  async sync(): Promise<boolean> {
     this.setStatus('syncing')
     try {
-      await this.engine.pull()
-      await this.queue.flush()
+      const moved = await this.engine.pull()
+      const unsent = this.queue.pending > 0
+      await this.queue.flushIfDue()
       this.setStatus('idle')
+      return moved || unsent
     } catch (err) {
       console.error('[atvault] sync failed', err)
       this.setStatus('offline')
       if (/ScopeMissing/i.test(String(err))) this.host.notice('warn', describeError(err))
+      return false
     }
   }
 
@@ -136,6 +211,7 @@ export class VaultSession {
   /** A file was created or modified. */
   touch(path: string): void {
     this.queue.markDirty(path)
+    this.quicken()
     this.setStatus('pending')
   }
 

@@ -123,6 +123,23 @@ with recorded mtimes it reads nothing at all when nothing changed. Like every
 other path, it cannot delete — a file that is merely absent is still not
 evidence.
 
+**Polling adapts.** A fixed sixty-second poll was the wrong shape once a
+revision check became the only cost of finding nothing: it was too slow when a
+vault was live and too frequent when it was not. The gap now starts at ten
+seconds, doubles after each check that finds nothing, and drops straight back
+the moment either side moves. Switching away from Obsidian publishes; switching
+back pulls. A quiet vault settles to one revision check a minute; a live one
+stays within seconds of its other devices.
+
+**Commit rate has two governors, not one.** The write queue waits for typing to
+pause and then refuses to commit again for fifteen seconds, which is what stops
+stop-start typing from becoming a commit every few seconds. That only governs
+the typing path. A pull that re-derives also reconciles, and reconciling
+publishes whatever newer edits it finds — so during sustained typing the poll
+interval is the real ceiling. That is why the fast poll is ten seconds and not
+one. An explicit flush ignores both: closing the vault or switching away must
+never hold on to an edit.
+
 **Writes are batched.** Reconciliation runs one document at a time, but
 committing one document at a time would publish a 4,000-note vault as 4,000
 signed commits — straight into a rate limit, and 4,000 repo revisions that make
