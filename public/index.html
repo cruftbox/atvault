@@ -8,79 +8,108 @@
 
 <p>Your notes live in an atproto Space. Obsidian is one client for it.</p>
 
-<h2>The idea</h2>
+<h2>What it does</h2>
 
 <p>
   Obsidian keeps your notes as markdown files in a folder. They are already
-  yours, and that is most of the problem solved. What is missing is reach: to
-  read them on your phone you need Obsidian Sync, or Dropbox, or git, and to read
-  them from anything that is not Obsidian you need it running on the same disk.
+  yours. What is missing is reach: to read them on your phone you need Obsidian
+  Sync, or Dropbox, or git, and to read them from anything that is not Obsidian
+  you need it running on the same disk. atvault syncs that folder to a Space on
+  your own atproto account, so your notes are reachable from anywhere and by any
+  client you authorise.
 </p>
-
-<p>
-  A Space closes that gap without giving the notes away. They become records in
-  storage attached to your own atproto account, so they sync between your
-  devices, and any client you authorise can read them. Nothing owns them on the
-  way past.
-</p>
-
-<p>
-  A note is a record. <code>Books/The Dispossessed.md</code> is not a file; it is
-  a record whose <code>path</code> field happens to look like one. Folders are a
-  projection of those strings, which is why the protocol never has to know what a
-  folder is.
-</p>
-
-<h2>What it does</h2>
 
 <ul>
-  <li>Syncs an Obsidian vault to a Space on your own PDS.</li>
-  <li>Three-way merges concurrent edits. Non-overlapping changes merge silently;
-    genuine overlap keeps both versions as real files, and conflict markers are
-    never written into a note.</li>
+  <li>Syncs an Obsidian vault to a Space on your own PDS, in both directions.</li>
+  <li>Merges concurrent edits. Changes to different parts of a note merge
+    silently. Changes to the same lines keep both versions as real notes, and
+    conflict markers are never written into your writing.</li>
   <li>Treats a rename as a rename, so links pointing at a note survive it.</li>
-  <li>Propagates a deletion only when it actually watched one happen. A file
+  <li>Propagates a deletion only when it watched one happen. A note that is
     merely missing is not evidence, and deletes are recoverable for 30 days.</li>
   <li>Stores attachments as blobs, fetching large ones only when a note you open
-    actually refers to them.</li>
+    refers to them.</li>
 </ul>
-
-<h2>Status</h2>
-
-<p>
-  Alpha. Sign-in and sync work against a real PDS. Incremental sync, naming a
-  vault, and the sync-state panel are newer and untested there. Not in the
-  Obsidian community plugin store yet. Too much of it is still unverified.
-</p>
-
-<p>
-  Spaces are alpha too. This one is <code>blog.brookie.vault.space</code>,
-  resolved through a <code>_lexicon</code> DNS record on this domain.
-</p>
 
 <h2>Installing it</h2>
 
 <p>
-  Through <a href="https://github.com/TfTHacker/obsidian42-brat">BRAT</a>, which
-  installs Obsidian plugins from a repository. It works on phones; copying files
-  by hand mostly does not. See <code>INSTALL.md</code> in the source.
+  atvault is not in the Obsidian community plugin store, so it installs through
+  BRAT, a plugin that installs other plugins straight from a repository. This is
+  the route to use on a phone, where copying files by hand mostly does not work.
+</p>
+
+<ol>
+  <li>In Obsidian, open <strong>Settings</strong> then <strong>Community
+    plugins</strong>. If you have never used one, choose <strong>Turn on
+    community plugins</strong>.</li>
+  <li>Choose <strong>Browse</strong>, search for <strong>BRAT</strong>, install
+    it, and enable it.</li>
+  <li>Open <strong>Settings</strong> then <strong>BRAT</strong>, and choose
+    <strong>Add beta plugin</strong>.</li>
+  <li>Paste the atvault repository URL and confirm. BRAT fetches the latest
+    release and installs it.</li>
+  <li>Back in <strong>Community plugins</strong>, enable
+    <strong>atvault</strong>.</li>
+</ol>
+
+<p>
+  BRAT offers updates when new releases are published, so this is also how you
+  stay current.
+</p>
+
+<h3>By hand, on a desktop</h3>
+
+<p>
+  Download <code>main.js</code>, <code>manifest.json</code> and
+  <code>styles.css</code> from the latest release and put all three in a folder
+  called <code>atvault</code> inside your vault:
+</p>
+
+<p><code>&lt;your vault&gt;/.obsidian/plugins/atvault/</code></p>
+
+<p>
+  Restart Obsidian, then enable atvault under <strong>Community
+  plugins</strong>. On iOS this is awkward enough that BRAT exists for it.
+</p>
+
+<h3>Connecting your account</h3>
+
+<ol>
+  <li>Open <strong>Settings</strong> then <strong>atvault</strong>.</li>
+  <li>Type your handle, for example <code>you.bsky.social</code>, and choose
+    <strong>Connect</strong>. Your browser opens so you can authorise the vault.
+    Obsidian's own window stays where it is.</li>
+  <li>Approve the request. The page sends you back to Obsidian by itself.</li>
+  <li>Choose <strong>Create new</strong> to make a Space for this vault, or pick
+    an existing one if you are setting up a second device.</li>
+</ol>
+
+<p>
+  Each Obsidian vault holds its own settings, so a second device signs in
+  separately. To put a phone on the same notes as a laptop, pick the Space the
+  laptop made rather than creating another. Without a Space your notes are stored
+  as public records, which anyone who knows your account can read.
 </p>
 
 <h2>What it is not</h2>
 
 <ul>
+  <li><strong>Not finished.</strong> Alpha, and so are Spaces. Signing in and
+    syncing work against a real server. Incremental sync, naming a vault and the
+    sync status panel are newer and untested there. Keep a backup.</li>
   <li><strong>Not encrypted.</strong> A Space controls who can read your notes.
     Your host can still read them, and so can the space's authority. Encrypting
     them would make them unreadable to other clients, which is what a Space is
     for.</li>
-  <li><strong>Not collaborative editing.</strong> One author per document, so two
-    people cannot edit the same note. Merging concurrent edits reconstructed from
-    whole-file diffs is hard to get right, and it is deferred rather than done
-    badly.</li>
+  <li><strong>Not collaborative editing.</strong> One author per note, so two
+    people cannot type into the same one. Merging concurrent edits reconstructed
+    from whole-file diffs is hard to get right, and it is deferred rather than
+    done badly.</li>
+  <li><strong>Not a backup.</strong> It syncs, which means a mistake syncs too.
+    Deleted notes are recoverable for 30 days, and that is the whole of it.</li>
 </ul>
 
 <hr>
 
-<p>
-  <a href="/oauth/client-metadata.json">OAuth client metadata</a>
-</p>
+<p><a href="/oauth/client-metadata.json">OAuth client metadata</a></p>
