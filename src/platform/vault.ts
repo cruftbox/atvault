@@ -107,3 +107,25 @@ export class FakeVault implements VaultPort {
   async deleteFolderIfEmpty(path: string) { this.emptiedFolders.push(path) }
   async exists(path: string) { return this.files.has(path) }
 }
+
+/**
+ * Folders left behind by the parent-path bug, given every file and every empty
+ * folder in the vault.
+ *
+ * The bug took a path's parent with `slice(0, -1)` when there was no slash, so
+ * it only ever hit files in the vault root, and the folder it made was always
+ * that filename minus its last character: `note.md` made `note.m`, `cat.png`
+ * made `cat.pn`.
+ *
+ * Matching that shape exactly, and only against folders that are empty, is what
+ * makes removing them safe. A folder holding anything is never a candidate, and
+ * neither is one whose name does not correspond to a file sitting beside it.
+ */
+export function strandedFolders(files: readonly string[], emptyFolders: readonly string[]): string[] {
+  const roots = new Set(files.filter((f) => !f.includes('/')))
+  return emptyFolders.filter((folder) => {
+    if (folder.includes('/')) return false
+    for (const file of roots) if (file.slice(0, -1) === folder) return true
+    return false
+  })
+}

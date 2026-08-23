@@ -1,4 +1,4 @@
-import { Notice, Platform, Plugin, requestUrl, TFile, type TAbstractFile } from 'obsidian'
+import { Notice, Platform, Plugin, requestUrl, TFile, TFolder, type TAbstractFile } from 'obsidian'
 import { beginLogin, completeLogin, resumeLogin, sessionScope, signOut as oauthSignOut } from './auth/oauth'
 import { MemoryBackend } from './backend/memory'
 import { backendFor, storageFor } from './backend/select'
@@ -8,6 +8,7 @@ import {
 import type { SpaceBackend } from './backend/types'
 import { SPACE_TYPE } from './model/nsids'
 import { PublicDirectory, type Directory } from './platform/directory'
+import { strandedFolders } from './platform/vault'
 import { ObsidianVault } from './platform/obsidian-vault'
 import { VaultSession, type SessionHost, type SyncStatus } from './session'
 import { AtVaultSettingTab } from './settings-tab'
@@ -52,6 +53,11 @@ export default class AtVaultPlugin extends Plugin {
 			callback: () => void this.session?.downloadAll(),
 		})
 		this.addCommand({ id: 'connect', name: 'Connect account', callback: () => void this.beginLogin() })
+		this.addCommand({
+			id: 'tidy-stranded-folders',
+			name: 'Remove empty folders left by an earlier version',
+			callback: () => void this.tidyStrandedFolders(),
+		})
 
 		// Drives the real vault through the real engine against a Space that only
 		// exists in memory. No account, no network, no hosted client metadata —
@@ -78,6 +84,39 @@ export default class AtVaultPlugin extends Plugin {
 				new Notice('atvault: could not resume your session. Reconnect in settings.')
 			}
 		}
+	}
+
+	/**
+	 * Clean up after the parent-path bug fixed in 0.0.4.
+	 *
+	 * Until then, writing a file in the vault root created a folder named after
+	 * it minus its last character. Those folders are real, and they stay until
+	 * something removes them. Only empty folders whose name matches a file
+	 * sitting beside them are touched, and they go to the trash rather than
+	 * being unlinked, so a wrong guess is recoverable.
+	 */
+	private async tidyStrandedFolders(): Promise<void> {
+		const files = this.app.vault.getFiles().map((f) => f.path)
+		const empty = this.app.vault.getAllLoadedFiles()
+			.filter((f): f is TFolder => f instanceof TFolder && f.children.length === 0)
+			.map((f) => f.path)
+
+		const stranded = strandedFolders(files, empty)
+		if (stranded.length === 0) {
+			new Notice('atvault: no folders to tidy.')
+			return
+		}
+
+		console.info('[atvault] removing stranded folders:', stranded)
+		let removed = 0
+		for (const path of stranded) {
+			const folder = this.app.vault.getAbstractFileByPath(path)
+			// Re-checked rather than trusted: the list was taken a moment ago.
+			if (!(folder instanceof TFolder) || folder.children.length > 0) continue
+			await this.app.vault.trash(folder, true)
+			removed++
+		}
+		new Notice(`atvault: moved ${removed} empty folder${removed === 1 ? '' : 's'} to the trash.`, 10_000)
 	}
 
 	/** Which client identity this vault authenticates as. */
