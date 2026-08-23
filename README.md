@@ -50,6 +50,14 @@ Installing it, including on a phone: [INSTALL.md](INSTALL.md).
 
 Recorded because they were expensive to reach and cheap to forget.
 
+**Nothing syncs until somewhere is chosen.** Signing in does not start
+publishing. A space URI being absent used to mean "use the public repo", which
+made world-readable records the default for anyone who installed this on a vault
+of existing notes and signed in before picking a space. Those two states are now
+separate, and the public repo is something a person asks for, in a settings pane
+that says what it means. There is no `Storage` value for "unset": a vault with
+nowhere chosen never reaches the code that builds a backend.
+
 **Substrate.** atproto Spaces. The space *type* is ours (`blog.brookie.vault.space`) and
 is the OAuth consent boundary; `com.atproto.simplespace` is the separate
 *management* implementation every PDS must support, which is what saves us from

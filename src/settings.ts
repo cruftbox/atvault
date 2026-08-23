@@ -5,9 +5,17 @@ export interface AtVaultSettings {
 	 *  own storage — never here. */
 	did: string | null
 	handle: string | null
-	/** Space this vault is bound to, as `at://{did}/space/{type}/{skey}`. When
-	 *  null, documents go to the public repo instead. */
+	/** Space this vault is bound to, as `at://{did}/space/{type}/{skey}`. */
 	spaceUri: string | null
+	/**
+	 * Publish to the user's public repo instead of a space, having been asked.
+	 *
+	 * Separate from `spaceUri` being null, which means nothing has been chosen.
+	 * Collapsing the two would make world-readable notes the default for anyone
+	 * who signs in and does not immediately pick a space, which for a vault of
+	 * existing notes is the worst thing this plugin could do.
+	 */
+	publicRepo: boolean
 	/** Which client is speaking, for conflict-copy names. */
 	deviceName: string
 	/** Use the spec's localhost exception instead of the hosted client document,
@@ -21,6 +29,7 @@ export const DEFAULT_SETTINGS: AtVaultSettings = {
 	did: null,
 	handle: null,
 	spaceUri: null,
+	publicRepo: false,
 	deviceName: 'this device',
 	devLoopback: false,
 	devLoopbackPort: 8765,

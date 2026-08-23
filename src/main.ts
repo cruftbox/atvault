@@ -1,7 +1,7 @@
 import { Notice, Plugin, requestUrl, TFile, type TAbstractFile } from 'obsidian'
 import { beginLogin, completeLogin, resumeLogin, sessionScope, signOut as oauthSignOut } from './auth/oauth'
 import { MemoryBackend } from './backend/memory'
-import { backendFor } from './backend/select'
+import { backendFor, storageFor } from './backend/select'
 import {
 	createVaultSpace, listVaultSpaces, readVaultInfo, writeVaultInfo, type VaultInfo,
 } from './backend/spaces'
@@ -199,7 +199,7 @@ export default class AtVaultPlugin extends Plugin {
 	 * faithfully act on. Starting untracked means every note is simply published
 	 * into the new space, and nothing local is touched.
 	 */
-	async selectSpace(uri: string | null): Promise<void> {
+	async selectSpace(uri: string | null, publicRepo = false): Promise<void> {
 		// Tear down first, and only then discard the state. The old session
 		// flushes whatever was queued as it goes, and saving that writes its sync
 		// state back — so clearing first meant the new Space inherited the old
@@ -207,6 +207,7 @@ export default class AtVaultPlugin extends Plugin {
 		// the new Space had deleted, and the reconciler deleted it.
 		await this.teardown()
 		this.atSettings.spaceUri = uri
+		this.atSettings.publicRepo = uri === null && publicRepo
 		this.atSettings.syncState = emptyState()
 		await this.persistSettings()
 		await this.connect()
@@ -217,10 +218,22 @@ export default class AtVaultPlugin extends Plugin {
 		if (!did) return
 		const agent = await resumeLogin(this.identity(), did)
 		this.agent = agent
-		const space = this.atSettings.spaceUri
-		await this.start(backendFor(agent, did, space))
-		if (!space) {
-			new Notice('atvault: no space selected — notes are being stored as public records. Choose a space in settings.', 12_000)
+
+		// Signing in does not start publishing. Somewhere has to be chosen first,
+		// and until it is, nothing leaves the machine. Installing this on a vault
+		// of existing notes and having them published on sign-in would be the
+		// worst thing it could do, and "no space yet" must not mean "public".
+		const storage = storageFor(this.atSettings.spaceUri, this.atSettings.publicRepo)
+		if (!storage) {
+			await this.teardown()
+			this.statusBar.setText('atvault: nowhere to sync')
+			new Notice('atvault: signed in. Nothing syncs until you choose where notes go, in settings.', 12_000)
+			return
+		}
+
+		await this.start(backendFor(agent, did, storage))
+		if (storage.kind === 'public') {
+			new Notice('atvault: notes are being stored as public records. Anyone who knows your account can read them.', 12_000)
 		}
 		await this.session?.resume()
 	}

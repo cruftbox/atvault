@@ -49,6 +49,23 @@ export class AtVaultSettingTab extends PluginSettingTab {
 	private renderSpaces(containerEl: HTMLElement): void {
 		const current = this.plugin.atSettings.spaceUri
 
+		const publicRepo = this.plugin.atSettings.publicRepo
+
+		if (publicRepo && !this.rebinding) {
+			const row = new Setting(containerEl)
+				.setName('Storage')
+				.setDesc(
+					'Notes are stored as public records in your repo. Anyone who knows your ' +
+					'account can read every one of them.',
+				)
+				.addButton((b) => b.setButtonText('Change…').setWarning().onClick(() => {
+					this.rebinding = true
+					this.display()
+				}))
+			row.nameEl.addClass('atvault-error')
+			return
+		}
+
 		if (current && !this.rebinding) {
 			new Setting(containerEl)
 				.setName('Space')
@@ -88,7 +105,7 @@ export class AtVaultSettingTab extends PluginSettingTab {
 			.setName(this.rebinding ? 'Move to' : 'Space')
 			.setDesc(this.rebinding
 				? 'Pick the Space to move this vault to.'
-				: 'This vault is not connected to a Space yet, so notes are stored as public records.')
+				: 'Nothing syncs until you choose where this vault keeps its notes.')
 
 		if (this.spaces === null) {
 			if (this.spacesError) {
@@ -123,7 +140,7 @@ export class AtVaultSettingTab extends PluginSettingTab {
 			})
 		}
 
-		setting.addButton((b) => b.setButtonText('Create new').onClick(async () => {
+		setting.addButton((b) => b.setCta().setButtonText('Create new').onClick(async () => {
 			try {
 				const uri = await this.plugin.createSpace()
 				this.spaces = null
@@ -137,6 +154,22 @@ export class AtVaultSettingTab extends PluginSettingTab {
 				new Notice(`atvault: could not create a space — ${describeError(err)}`, 12_000)
 			}
 		}))
+
+		// Offered, never defaulted to. A Space is the private option; this one
+		// publishes every note in the vault to anyone who knows the account.
+		const risky = new Setting(containerEl)
+			.setName('Or store notes as public records')
+			.setDesc(
+				'No Space, no access control. Every note in this vault becomes readable by ' +
+				'anyone who knows your account. Works on any PDS, including ones without ' +
+				'Spaces.',
+			)
+			.addButton((b) => b.setButtonText('Publish publicly').setWarning().onClick(async () => {
+				this.rebinding = false
+				await this.plugin.selectSpace(null, true)
+				this.display()
+			}))
+		risky.nameEl.addClass('atvault-error')
 	}
 
 	/** Read the names of every listed space, so they are legible as names. */
