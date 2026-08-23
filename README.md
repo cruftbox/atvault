@@ -204,8 +204,11 @@ buffer right now. Conflict markers are never written into a note.
 **Deletion.** A delete propagates only when a live vault event was observed. A
 file being absent during a scan is not evidence of deletion — it is equally
 consistent with a half-finished sync or an unmounted folder. Inferring deletion
-from absence is how a sync tool empties someone's Space. Deletes are tombstoned
-for 30 days.
+from absence is how a sync tool empties someone's Space. Anything deleted locally
+goes to Obsidian's trash rather than being unlinked, so a sync bug is recoverable
+from a UI the user already knows. Deletes are also tombstoned for 30 days, but
+nothing reads those tombstones and they carry no content, so they buy no
+recovery as things stand.
 
 **Read-only spaces.** Permissions are read/write only, and Obsidian has no
 read-only mode. Editing a note in a space you cannot write to forks it: the file

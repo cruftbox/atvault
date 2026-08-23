@@ -47,7 +47,14 @@ export interface DocState {
 export interface SyncState {
   cursor: string | null
   docs: Record<string, DocState>
-  /** rkeys deleted locally, held before hard delete so a bad sync is recoverable. */
+  /**
+   * rkeys we published a delete for, and when.
+   *
+   * Recorded and pruned after the grace period, and read by nothing: this buys
+   * no recovery today. Restoring would need the content, which a tombstone does
+   * not keep, and the record is gone from the Space by the time one is written.
+   * Either give it a purpose or delete it.
+   */
   tombstones: Record<string, { deletedAt: number; path: string }>
 }
 
