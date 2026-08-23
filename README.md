@@ -284,8 +284,8 @@ whole point of using one.
   about whether a real server accepts them. `scripts/check-hosting.sh` checks the
   parts that fail silently rather than loudly.
 - **`vault.brookie.blog` needs somewhere to point.** The `_lexicon` TXT record
-  exists and resolves, and the schemas are published — but the name has no host,
-  so `public/client-metadata.json` and `public/callback.html` are not served.
+  exists and resolves, and the schemas are published — but nothing is deployed
+  there yet, so the client document and callback page are not served.
   Desktop can avoid this with the loopback development client. A phone cannot:
   that path needs something serving `public/` on `127.0.0.1`, which a phone has
   no way to do. See [INSTALL.md](INSTALL.md).

@@ -9,7 +9,7 @@ describe('loopback client identity', () => {
   })
 
   it('redirects to a loopback IP, since "localhost" is not permitted there', () => {
-    expect(id.redirectUri).toBe('http://127.0.0.1:8765/callback.html')
+    expect(id.redirectUri).toBe('http://127.0.0.1:8765/oauth/callback.html')
   })
 
   it('declares the redirect and scope inside the client_id, as the AS reads them from there', () => {
@@ -101,7 +101,7 @@ describe('lexicons', () => {
 
   it('keeps the hosted client metadata in step with the code', async () => {
     const fs = await import('node:fs')
-    const url = new URL('../public/client-metadata.json', import.meta.url)
+    const url = new URL('../public/oauth/client-metadata.json', import.meta.url)
     const meta = JSON.parse(fs.readFileSync(url, 'utf8'))
     const { SCOPE, HOSTED } = await import('../src/auth/config')
     expect(meta.scope).toBe(SCOPE)

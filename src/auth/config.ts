@@ -53,9 +53,10 @@ export interface ClientIdentity {
  * metadata, and a plugin has no URL of its own. The flow lands on a static page
  * we host, which bounces to Obsidian's protocol handler.
  *
- * Deploy the two files in `public/` under `/oauth/`, keeping their names. The
- * redirect names the file directly rather than an extensionless path, so any
- * static host serves it correctly without a rewrite rule — and a redirect URI
+ * Deploy `public/` as-is: its layout is the layout that gets served, here and
+ * for the development client, so there is one arrangement to get right rather
+ * than two. The redirect names the file directly rather than an extensionless
+ * path, so any static host serves it without a rewrite rule — and a redirect URI
  * that does not match exactly is refused by the authorization server.
  */
 export const HOSTED: ClientIdentity = {
@@ -74,7 +75,7 @@ export const HOSTED: ClientIdentity = {
  * Support is "encouraged but optional", so a PDS may refuse it.
  */
 export function loopback(port: number): ClientIdentity {
-	const redirectUri = `http://127.0.0.1:${port}/callback.html`
+	const redirectUri = `http://127.0.0.1:${port}/oauth/callback.html`
 	const params = new URLSearchParams({ redirect_uri: redirectUri, scope: SCOPE })
 	return { clientId: `http://localhost/?${params.toString()}`, redirectUri }
 }

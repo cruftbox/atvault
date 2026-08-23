@@ -2,7 +2,7 @@
 
 Three things, in this order. The first is the one that blocks the phone.
 
-## 1. Host the two files in `public/`
+## 1. Deploy `public/`
 
 Mobile cannot use the development sign-in. That path relies on the OAuth
 localhost exception, which needs something serving `public/` on `127.0.0.1` —
@@ -10,25 +10,38 @@ a phone has no way to do that. So a phone needs the hosted client, which needs
 a domain.
 
 atproto identifies a client by an HTTPS URL that serves its metadata, and a
-plugin has no URL of its own. Deploy both files under `/oauth/`, keeping their
-names:
+plugin has no URL of its own. `public/` is laid out exactly as it is served, so
+deploy it as-is:
 
-| File | Must be served at |
-|---|---|
-| `public/client-metadata.json` | `https://vault.brookie.blog/oauth/client-metadata.json` |
-| `public/callback.html` | `https://vault.brookie.blog/oauth/callback.html` |
+```
+public/index.html                  ->  https://vault.brookie.blog/
+public/oauth/client-metadata.json  ->  https://vault.brookie.blog/oauth/client-metadata.json
+public/oauth/callback.html         ->  https://vault.brookie.blog/oauth/callback.html
+```
 
-Any static host will do — Cloudflare Pages, Netlify, GitHub Pages, a directory
-on a server you already run. Requirements:
+The development client uses the same paths on `127.0.0.1`, so there is one
+arrangement to get right rather than two.
+
+With [wisp.place](https://docs.wisp.place/cli), which hosts static sites out of
+your own atproto repo:
+
+```
+npm install -g wispctl@latest
+wispctl deploy brookie.blog --path ./public --site atvault
+```
+
+Any static host works too — Cloudflare Pages, Netlify, GitHub Pages, a directory
+on a server you already run. Requirements are the same everywhere:
 
 - **HTTPS**, with a real certificate.
 - **Exact paths.** A redirect URI that does not match what the client document
   declares is refused, and the mismatch is not reported helpfully.
-- `client-metadata.json` served as `application/json`.
+- `client-metadata.json` served as `application/json`. A host that sends
+  `text/plain` will be rejected.
 
 Those URLs live in `src/auth/config.ts` as `HOSTED`. Using a different domain
-means editing that and `public/client-metadata.json` together — a test fails if
-they drift apart.
+means editing that and `public/oauth/client-metadata.json` together — a test
+fails if they drift apart.
 
 Check it before going further:
 

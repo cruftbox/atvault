@@ -10,7 +10,7 @@
 set -uo pipefail
 
 ROOT="$(dirname "$0")/.."
-LOCAL="$ROOT/public/client-metadata.json"
+LOCAL="$ROOT/public/oauth/client-metadata.json"
 ORIGIN="${1:-$(python3 -c "
 import json,urllib.parse
 u=json.load(open('$LOCAL'))['client_id']
@@ -64,7 +64,7 @@ if d.get('client_id') == url: ok("client_id matches its own URL")
 else: bad(f"client_id is {d.get('client_id')!r}, must be {url!r}")
 
 if d.get('scope') == local.get('scope'): ok("scope matches the repo")
-else: bad(f"scope differs from public/client-metadata.json\n        served: {d.get('scope')}\n        repo:   {local.get('scope')}")
+else: bad(f"scope differs from public/oauth/client-metadata.json\n        served: {d.get('scope')}\n        repo:   {local.get('scope')}")
 
 for uri in local.get('redirect_uris', []):
     if uri in d.get('redirect_uris', []): ok(f"redirect declared: {uri}")

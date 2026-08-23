@@ -10,13 +10,13 @@
 AS="https://spaces-alpha.host.bsky.network"
 # Read from the hosted client document rather than repeated here, because a
 # probe of a scope the plugin no longer asks for is worse than no probe at all.
-SCOPE=$(python3 -c "import json;print(json.load(open('$(dirname "$0")/../public/client-metadata.json'))['scope'])")
+SCOPE=$(python3 -c "import json;print(json.load(open('$(dirname "$0")/../public/oauth/client-metadata.json'))['scope'])")
 ENC=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$SCOPE")
-CID="http://localhost/?redirect_uri=http%3A%2F%2F127.0.0.1%3A8765%2Fcallback.html&scope=$ENC"
+CID="http://localhost/?redirect_uri=http%3A%2F%2F127.0.0.1%3A8765%2Foauth%2Fcallback.html&scope=$ENC"
 CIDE=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$CID")
 REQ=$(curl -s -X POST "$AS/oauth/par" -H 'content-type: application/x-www-form-urlencoded' \
   --data-urlencode "client_id=$CID" --data-urlencode "response_type=code" \
-  --data-urlencode "redirect_uri=http://127.0.0.1:8765/callback.html" \
+  --data-urlencode "redirect_uri=http://127.0.0.1:8765/oauth/callback.html" \
   --data-urlencode "code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" \
   --data-urlencode "code_challenge_method=S256" --data-urlencode "state=probe-$1" \
   --data-urlencode "response_mode=fragment" --data-urlencode "scope=$SCOPE" 2>/dev/null \

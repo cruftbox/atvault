@@ -70,7 +70,7 @@ servers are only *encouraged* to support this exception, so yours may refuse.
 
 ### With a domain, the way real users will do it
 
-Deploy `public/` so that these two URLs resolve:
+Deploy `public/` as-is, so that these URLs resolve:
 
 - `https://vault.brookie.blog/oauth/client-metadata.json`
 - `https://vault.brookie.blog/oauth/callback`
