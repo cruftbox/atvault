@@ -2,49 +2,76 @@
 <meta charset="utf-8">
 <title>atvault</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Keep your Obsidian notes in a Space that belongs to you.">
+<meta name="description" content="Your notes live in an atproto Space. Obsidian is one client for it.">
 
 <h1>atvault</h1>
 
+<p>Your notes live in an atproto Space. Obsidian is one client for it.</p>
+
 <p>
-  Keep your Obsidian notes somewhere that belongs to you, instead of somewhere
-  that belongs to an app.
+  Obsidian has a vault, Notion has a workspace, Apple has Notes. Same idea each
+  time: a place your stuff lives, owned by the app. A Space makes that a thing
+  the protocol provides instead, so your notes sit in storage you control and
+  apps are just ways of getting at them.
+</p>
+
+<h2>A note is a record</h2>
+
+<p>
+  <code>Books/The Dispossessed.md</code> is not a file. It is a record with a
+  <code>path</code> field that happens to look like one. Folders are just what
+  those strings look like when you draw them, which is why nothing underneath has
+  to know what a folder is.
 </p>
 
 <p>
-  Your notes go into a Space on your own atproto account. Obsidian is one way in.
-  Anything else that learns to read them is another, and none of them own your
-  notes — you do. Edit on your laptop, edit on your phone, and the two sort
-  themselves out.
+  Each note also has a key, given once and never changed. That is what makes
+  renaming cheap: moving a note edits one field, instead of deleting it and
+  making a new one and breaking every link that pointed at it.
 </p>
 
-<h2>Before you sign in</h2>
+<h2>Two copies, both real</h2>
 
 <p>
-  A Space decides <em>who can read</em> your notes. It doesn't hide them from
-  whoever stores them — much like every notes app you didn't write yourself. If
-  something shouldn't be readable by your host, don't keep it here.
-</p>
-
-<p>
-  Notes have one author. You and a friend can't type into the same note at once.
+  The folder on your disk is a working copy, not a window onto the server. You
+  edit it while offline, another device edits the Space, and neither is wrong. So
+  syncing is a reconciliation rather than a download: compare what you have, what
+  the Space has, and what both looked like last time they agreed.
 </p>
 
 <p>
-  It's early. Signing in and syncing work; some newer parts haven't met a real
-  server yet. It goes to some lengths never to delete a note you didn't delete
-  yourself, and keeps both versions when two devices disagree — but it's alpha,
-  and alpha means keep a backup.
+  Edits in different parts of a note merge quietly. Edits to the same lines keep
+  both versions as real notes, so nothing is silently overwritten and you never
+  find conflict markers in your writing. Images and PDFs are compared by content
+  address rather than merged — two versions of a picture are two pictures.
 </p>
 
-<h2>Getting it</h2>
+<h2>Deleting is different</h2>
 
 <p>
-  Install <a href="https://github.com/TfTHacker/obsidian42-brat">BRAT</a> in
-  Obsidian, then point it at this project. It works on phones too, which is the
-  main reason to do it that way.
+  A note that has gone missing is not the same as a note you deleted. It might be
+  a sync that stopped halfway, or a folder that has not mounted yet. So a
+  deletion travels only when a client actually saw it happen, and deleted notes
+  are recoverable for a month.
+</p>
+
+<h2>Worth knowing</h2>
+
+<p>
+  A Space decides who may read your notes. It does not hide them from whoever
+  stores them, and adding encryption would be exactly the thing that made them
+  unreadable to every other client — which is the point of using a Space at all.
+</p>
+
+<p>
+  Notes have one author, so two people cannot type into the same note. And this
+  is alpha: signing in and syncing work against a real server, newer parts have
+  not been tried there yet, and alpha means keep a backup.
 </p>
 
 <hr>
 
-<p><a href="/oauth/client-metadata.json">OAuth client metadata</a></p>
+<p>
+  Install through <a href="https://github.com/TfTHacker/obsidian42-brat">BRAT</a> ·
+  <a href="/oauth/client-metadata.json">OAuth client metadata</a>
+</p>
