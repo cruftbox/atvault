@@ -227,6 +227,33 @@ export class AtVaultSettingTab extends PluginSettingTab {
 			.setDesc(status.cursor ? '' : 'nothing yet, so the next sync reads the whole Space')
 		if (status.cursor) synced.descEl.createDiv({ text: status.cursor, cls: 'atvault-value' })
 
+		const pending = this.plugin.pendingAttachments()
+		if (pending.length > 0) {
+			const mb = pending.reduce((n, d) => n + d.size, 0) / (1024 * 1024)
+			const row = new Setting(containerEl)
+				.setName('Waiting to be downloaded')
+				.setDesc(
+					`${pending.length} attachment${pending.length === 1 ? '' : 's'}, ` +
+					`${mb.toFixed(1)} MB. Anything over 5 MB waits until a note you open ` +
+					'refers to it, so a vault full of video does not hold up a first sync.',
+				)
+				.addButton((b) => b.setCta().setButtonText('Download now').onClick(async () => {
+					await this.plugin.downloadAttachments()
+					this.display()
+				}))
+			// Named, because a deferred attachment is not on disk and so cannot be
+			// found in the file explorer to be asked for.
+			for (const d of pending.slice(0, 8)) {
+				row.descEl.createDiv({
+					text: `${d.path}  (${(d.size / (1024 * 1024)).toFixed(1)} MB)`,
+					cls: 'atvault-value',
+				})
+			}
+			if (pending.length > 8) {
+				row.descEl.createDiv({ text: `and ${pending.length - 8} more`, cls: 'atvault-value' })
+			}
+		}
+
 		if (status.activity.length === 0) return
 
 		new Setting(containerEl).setName('Recent activity').setHeading()

@@ -36,6 +36,14 @@ export default class AtVaultPlugin extends Plugin {
 		this.atSettings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData())
 		this.statusBar = this.addStatusBarItem()
 		this.statusBar.setText('atvault: not connected')
+		// "3 not downloaded" is not much use without somewhere to go. A deferred
+		// attachment is not on disk, so it cannot be clicked in the file explorer
+		// either, and the only other route is a command nobody knows to look for.
+		this.statusBar.addClass('mod-clickable')
+		this.registerDomEvent(this.statusBar, 'click', () => {
+			if (this.pendingAttachments().length > 0) void this.downloadAttachments()
+			else void this.session?.syncNow()
+		})
 		this.settingTab = new AtVaultSettingTab(this.app, this)
 		this.addSettingTab(this.settingTab)
 		this.listen()
@@ -225,6 +233,17 @@ export default class AtVaultPlugin extends Plugin {
 	/** What the vault is doing, or null when nothing is bound. */
 	syncStatus(): SyncStatus | null {
 		return this.session?.status() ?? null
+	}
+
+	/** Attachments known about but not downloaded, largest first. */
+	pendingAttachments(): { path: string; size: number }[] {
+		return (this.session?.pendingAttachments() ?? [])
+			.slice()
+			.sort((a, b) => b.size - a.size)
+	}
+
+	async downloadAttachments(): Promise<void> {
+		await this.session?.downloadAll()
 	}
 
 	/** Sync on demand, from the settings pane. */

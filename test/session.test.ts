@@ -408,6 +408,51 @@ describe('VaultSession — rebinding to a different Space', () => {
   })
 })
 
+describe('VaultSession — what waits to be downloaded', () => {
+  const bytes = (n: number) => new Uint8Array(n).fill(7)
+
+  async function receiving(files: Record<string, Uint8Array | string>) {
+    const space = new MemoryBackend()
+    await new VaultSession(new FakeVault(files), space, fakeHost().host, options).fullSync()
+    const phone = new FakeVault()
+    const session = new VaultSession(phone, space, fakeHost().host, options)
+    await session.fullSync()
+    return { phone, session }
+  }
+
+  it('downloads a PDF under the limit straight away', async () => {
+    const { phone, session } = await receiving({ 'doc.pdf': bytes(1024 * 1024) })
+
+    expect(session.pendingAttachments()).toEqual([])
+    expect(phone.files.has('doc.pdf')).toBe(true)
+  })
+
+  it('waits on one over the limit, and says how big it is', async () => {
+    const size = EAGER_BLOB_LIMIT + 1024
+    const { phone, session } = await receiving({ 'doc.pdf': bytes(size) })
+
+    expect(session.pendingAttachments()).toEqual([
+      { rkey: expect.any(String), path: 'doc.pdf', size },
+    ])
+    expect(phone.files.has('doc.pdf')).toBe(false)
+  })
+
+  it('downloads it on request, and stops reporting it', async () => {
+    const { phone, session } = await receiving({ 'doc.pdf': bytes(EAGER_BLOB_LIMIT + 1024) })
+
+    await session.downloadAll()
+
+    expect(phone.files.has('doc.pdf')).toBe(true)
+    expect(session.pendingAttachments()).toEqual([])
+  })
+
+  it('never waits on a note, whatever its size', async () => {
+    const { session } = await receiving({ 'huge.md': 'x'.repeat(EAGER_BLOB_LIMIT + 1024) })
+
+    expect(session.pendingAttachments()).toEqual([])
+  })
+})
+
 describe('VaultSession — an empty backend is not a mass deletion', () => {
   it('does not delete the vault when pointed at a backend that knows nothing', async () => {
     // What the in-memory developer command does. Handing real sync state to an
