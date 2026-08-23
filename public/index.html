@@ -8,70 +8,78 @@
 
 <p>Your notes live in an atproto Space. Obsidian is one client for it.</p>
 
-<p>
-  Obsidian has a vault, Notion has a workspace, Apple has Notes. Same idea each
-  time: a place your stuff lives, owned by the app. A Space makes that a thing
-  the protocol provides instead, so your notes sit in storage you control and
-  apps are just ways of getting at them.
-</p>
-
-<h2>A note is a record</h2>
+<h2>The idea</h2>
 
 <p>
-  <code>Books/The Dispossessed.md</code> is not a file. It is a record with a
-  <code>path</code> field that happens to look like one. Folders are just what
-  those strings look like when you draw them, which is why nothing underneath has
-  to know what a folder is.
+  Obsidian has a vault. Notion has a workspace. Apple has Notes. They are all the
+  same idea: a place where your stuff lives, owned by the app. A Space makes that
+  a protocol-level primitive instead — your stuff lives in your Space, and apps
+  are just places you go to work with it.
 </p>
 
 <p>
-  Each note also has a key, given once and never changed. That is what makes
-  renaming cheap: moving a note edits one field, instead of deleting it and
-  making a new one and breaking every link that pointed at it.
+  A note is a record. <code>Books/The Dispossessed.md</code> is not a file; it is
+  a record whose <code>path</code> field happens to look like one. Folders are a
+  projection of those strings, which is why the protocol never has to know what a
+  folder is.
 </p>
 
-<h2>Two copies, both real</h2>
+<h2>What it does</h2>
+
+<ul>
+  <li>Syncs an Obsidian vault to a Space on your own PDS.</li>
+  <li>Three-way merges concurrent edits. Non-overlapping changes merge silently;
+    genuine overlap keeps both versions as real files, and conflict markers are
+    never written into a note.</li>
+  <li>Treats a rename as a rename, so links pointing at a note survive it.</li>
+  <li>Propagates a deletion only when it actually watched one happen. A file
+    merely missing is not evidence, and deletes are recoverable for 30 days.</li>
+  <li>Stores attachments as blobs, fetching large ones only when a note you open
+    actually refers to them.</li>
+</ul>
+
+<h2>Status</h2>
 
 <p>
-  The folder on your disk is a working copy, not a window onto the server. You
-  edit it while offline, another device edits the Space, and neither is wrong. So
-  syncing is a reconciliation rather than a download: compare what you have, what
-  the Space has, and what both looked like last time they agreed.
-</p>
-
-<p>
-  Edits in different parts of a note merge quietly. Edits to the same lines keep
-  both versions as real notes, so nothing is silently overwritten and you never
-  find conflict markers in your writing. Images and PDFs are compared by content
-  address rather than merged — two versions of a picture are two pictures.
-</p>
-
-<h2>Deleting is different</h2>
-
-<p>
-  A note that has gone missing is not the same as a note you deleted. It might be
-  a sync that stopped halfway, or a folder that has not mounted yet. So a
-  deletion travels only when a client actually saw it happen, and deleted notes
-  are recoverable for a month.
-</p>
-
-<h2>Worth knowing</h2>
-
-<p>
-  A Space decides who may read your notes. It does not hide them from whoever
-  stores them, and adding encryption would be exactly the thing that made them
-  unreadable to every other client — which is the point of using a Space at all.
+  Alpha, and honestly so. Sign-in and sync work against a real PDS. Incremental
+  sync, naming a vault, and the sync-state panel are newer and have not been
+  exercised live yet. It is not in the Obsidian community plugin store, on
+  purpose: a notes plugin whose network paths are unverified is how one earns a
+  reputation it cannot shed.
 </p>
 
 <p>
-  Notes have one author, so two people cannot type into the same note. And this
-  is alpha: signing in and syncing work against a real server, newer parts have
-  not been tried there yet, and alpha means keep a backup.
+  Spaces are alpha too. The one this uses is
+  <code>blog.brookie.vault.space</code>, declared
+  <a href="https://vault.brookie.blog/oauth/client-metadata.json">by this
+  client</a> and resolved through a <code>_lexicon</code> DNS record on this
+  domain.
 </p>
+
+<h2>Installing it</h2>
+
+<p>
+  Through <a href="https://github.com/TfTHacker/obsidian42-brat">BRAT</a>, which
+  installs Obsidian plugins from a repository and works on phones, where copying
+  files by hand mostly does not. See <code>INSTALL.md</code> in the source.
+</p>
+
+<h2>What it is not</h2>
+
+<ul>
+  <li><strong>Not encrypted.</strong> A Space controls who can read your notes.
+    It does not hide them from your host, or from the space's authority. That is
+    the same deal as any hosted notes app, and it is the price of your notes
+    being readable by other clients at all — which is the entire point of putting
+    them in a Space.</li>
+  <li><strong>Not collaborative editing.</strong> One author per document. Two
+    people cannot edit one note at the same time, deliberately: merging
+    concurrent divergent text reconstructed from whole-file diffs is where
+    projects of this shape go to die.</li>
+</ul>
 
 <hr>
 
 <p>
-  Install through <a href="https://github.com/TfTHacker/obsidian42-brat">BRAT</a> ·
   <a href="/oauth/client-metadata.json">OAuth client metadata</a>
 </p>
