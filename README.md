@@ -17,6 +17,35 @@ A note is a record. `Books/The Dispossessed.md` is not a file; it is a record
 whose `path` field happens to look like one. Folders are a projection of those
 strings, which is why the protocol never has to know what a folder is.
 
+## Using it
+
+Install through [BRAT](https://github.com/TfTHacker/obsidian42-brat), or copy
+`main.js`, `manifest.json` and `styles.css` from a release into
+`<your vault>/.obsidian/plugins/atvault/`. Full steps, including on a phone, are
+in [INSTALL.md](INSTALL.md).
+
+Then, in **Settings**, **atvault**:
+
+1. Enter your handle and choose **Connect**. Your browser opens to authorise the
+   vault, and sends you back when you approve.
+2. Choose **Create new** to make a Space for this vault, or pick an existing one
+   if this is a second device. Nothing syncs until you choose.
+3. Give the vault a name, so several are told apart.
+
+After that it syncs on its own. The **Sync** section of the same settings pane
+shows what it is doing, what it last failed at, and how much is waiting.
+
+## What it sends, and where
+
+| Host | When | Why |
+|---|---|---|
+| Your PDS | Continuously, once connected | Your notes. This is the point of the plugin. |
+| `public.api.bsky.app` | Signing in | Resolving your handle to an account. A webview cannot do DNS, so this is delegated. |
+| `typeahead.waow.tech` | Typing in the handle field | Completing handles. The only call here that is not required. Turn it off under **Suggest handles while signing in**. |
+
+No telemetry, no analytics, no error reporting. Your notes go to your own
+account and nowhere else.
+
 ## Status
 
 The sync core is built and tested. There is no network backend yet, so the

@@ -291,8 +291,11 @@ export class AtVaultSettingTab extends PluginSettingTab {
 					t.setPlaceholder('you.bsky.social')
 					t.onChange((v) => { handle = v })
 					// A mistyped handle fails at sign-in with nothing useful to say,
-					// so it is worth turning into a list to pick from.
-					new HandleSuggest(this.app, t.inputEl, this.plugin.directory, (actor) => { handle = actor.handle })
+					// so it is worth turning into a list to pick from. Off by request,
+					// since it is the one call here that reaches a third party.
+					if (this.plugin.atSettings.handleSuggestions) {
+						new HandleSuggest(this.app, t.inputEl, this.plugin.directory, (actor) => { handle = actor.handle })
+					}
 				})
 				.addButton((b) => b.setCta().setButtonText('Connect').onClick(() => void this.plugin.beginLogin(handle)))
 		}
@@ -334,6 +337,17 @@ export class AtVaultSettingTab extends PluginSettingTab {
 			.addText((t) => t
 				.setValue(this.plugin.atSettings.deviceName)
 				.onChange(async (v) => { this.plugin.atSettings.deviceName = v || 'this device'; await this.plugin.persistSettings() }))
+
+		new Setting(containerEl)
+			.setName('Suggest handles while signing in')
+			.setDesc(
+				'Completes handles against typeahead.waow.tech, a public directory of atproto ' +
+				'accounts. It sees what you type into that field. Turn this off and type your ' +
+				'handle in full instead.',
+			)
+			.addToggle((t) => t
+				.setValue(this.plugin.atSettings.handleSuggestions)
+				.onChange(async (v) => { this.plugin.atSettings.handleSuggestions = v; await this.plugin.persistSettings(); this.display() }))
 
 		new Setting(containerEl).setName('Development').setHeading()
 

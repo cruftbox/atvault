@@ -18,6 +18,14 @@ export interface AtVaultSettings {
 	publicRepo: boolean
 	/** Which client is speaking, for conflict-copy names. */
 	deviceName: string
+	/**
+	 * Complete handles against a public directory while signing in.
+	 *
+	 * The one outbound call this plugin makes that it does not need. It sends
+	 * what is typed into the handle field to a third party, so it is worth being
+	 * able to turn off, and worth saying so.
+	 */
+	handleSuggestions: boolean
 	/** Use the spec's localhost exception instead of the hosted client document,
 	 *  so sign-in works without a domain. */
 	devLoopback: boolean
@@ -30,6 +38,7 @@ export const DEFAULT_SETTINGS: AtVaultSettings = {
 	handle: null,
 	spaceUri: null,
 	publicRepo: false,
+	handleSuggestions: true,
 	deviceName: 'this device',
 	devLoopback: false,
 	devLoopbackPort: 8765,

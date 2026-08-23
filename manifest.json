@@ -5,5 +5,6 @@
   "minAppVersion": "1.5.0",
   "description": "Your notes live in an atproto Space. Obsidian is one client for it.",
   "author": "brooke",
-  "isDesktopOnly": false
+  "isDesktopOnly": false,
+  "authorUrl": "https://brookie.blog"
 }
