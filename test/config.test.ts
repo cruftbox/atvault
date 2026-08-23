@@ -103,8 +103,28 @@ describe('lexicons', () => {
     const fs = await import('node:fs')
     const url = new URL('../public/client-metadata.json', import.meta.url)
     const meta = JSON.parse(fs.readFileSync(url, 'utf8'))
-    const { SCOPE } = await import('../src/auth/config')
+    const { SCOPE, HOSTED } = await import('../src/auth/config')
     expect(meta.scope).toBe(SCOPE)
+    // A redirect URI the server does not recognise fails the whole flow, and
+    // these two are edited in different files.
+    expect(meta.redirect_uris).toContain(HOSTED.redirectUri)
+    expect(meta.client_id).toBe(HOSTED.clientId)
+  })
+
+  it('names a redirect that is a real file, so any static host can serve it', async () => {
+    const { HOSTED } = await import('../src/auth/config')
+    expect(HOSTED.redirectUri.endsWith('/callback.html')).toBe(true)
+  })
+
+  it('declares the plugin as mobile-capable, which is the whole platform decision', async () => {
+    const fs = await import('node:fs')
+    const manifest = JSON.parse(
+      fs.readFileSync(new URL('../manifest.json', import.meta.url), 'utf8'))
+    expect(manifest.isDesktopOnly).toBe(false)
+
+    const versions = JSON.parse(
+      fs.readFileSync(new URL('../versions.json', import.meta.url), 'utf8'))
+    expect(versions[manifest.version]).toBe(manifest.minAppVersion)
   })
 })
 

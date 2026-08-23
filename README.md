@@ -40,6 +40,8 @@ plugin loads inert and reports "not connected".
 
 `npm test` · `npm run build` · `npm run dev`
 
+Installing it, including on a phone: [INSTALL.md](INSTALL.md).
+
 ## Decisions
 
 Recorded because they were expensive to reach and cheap to forget.

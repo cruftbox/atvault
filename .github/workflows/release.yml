@@ -1,0 +1,59 @@
+# Build a release BRAT and Obsidian can install from.
+#
+# An Obsidian plugin is installed as three loose files in a folder, not as a
+# repository — so a release has to carry the built `main.js` alongside the
+# manifest, and the tag has to match the manifest's version or Obsidian will
+# refuse the install.
+name: Release
+
+on:
+  push:
+    tags: ['*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # A release that fails its own tests is worse than no release.
+      - run: npm test
+
+      # Typechecks and bundles; `platform: browser` means an accidental Node
+      # import fails here rather than on someone's phone.
+      - run: npm run build
+
+      - name: Check the tag matches the manifest
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          manifest=$(node -p "require('./manifest.json').version")
+          if [ "$tag" != "$manifest" ]; then
+            echo "tag $tag does not match manifest version $manifest" >&2
+            exit 1
+          fi
+          node -p "
+            const v=require('./versions.json'), m=require('./manifest.json');
+            if (v[m.version] !== m.minAppVersion) {
+              console.error('versions.json disagrees with manifest.json'); process.exit(1);
+            }
+            'versions.json ok'
+          "
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            main.js manifest.json styles.css versions.json

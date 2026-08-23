@@ -22,8 +22,9 @@ import { NSID_DOCUMENT, NSID_INFO, SPACE_TYPE } from '../model/nsids'
  *
  * `manage` governs the spaces themselves rather than their records, is empty by
  * default, and takes verbs rather than a wildcard. `create` is what lets the
- * plugin make a vault at all; `update` covers membership changes, which is how
- * a space gets shared.
+ * plugin make a vault at all. `update` is deliberately not asked for: it would
+ * also authorise adding and removing members, and nothing here administers a
+ * space.
  */
 export const SPACE_SCOPE =
 	`space:${SPACE_TYPE}?collection=${NSID_DOCUMENT}&collection=${NSID_INFO}&manage=create`
@@ -52,11 +53,14 @@ export interface ClientIdentity {
  * metadata, and a plugin has no URL of its own. The flow lands on a static page
  * we host, which bounces to Obsidian's protocol handler.
  *
- * Deploy the two files in `public/` at exactly these paths.
+ * Deploy the two files in `public/` under `/oauth/`, keeping their names. The
+ * redirect names the file directly rather than an extensionless path, so any
+ * static host serves it correctly without a rewrite rule — and a redirect URI
+ * that does not match exactly is refused by the authorization server.
  */
 export const HOSTED: ClientIdentity = {
 	clientId: 'https://vault.brookie.blog/oauth/client-metadata.json',
-	redirectUri: 'https://vault.brookie.blog/oauth/callback',
+	redirectUri: 'https://vault.brookie.blog/oauth/callback.html',
 }
 
 /**

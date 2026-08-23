@@ -3,7 +3,7 @@
   "client_name": "atvault",
   "client_uri": "https://vault.brookie.blog",
   "redirect_uris": [
-    "https://vault.brookie.blog/oauth/callback"
+    "https://vault.brookie.blog/oauth/callback.html"
   ],
   "scope": "atproto transition:generic space:blog.brookie.vault.space?collection=blog.brookie.vault.document&collection=blog.brookie.vault.info&manage=create",
   "grant_types": [

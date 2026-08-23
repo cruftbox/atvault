@@ -1,0 +1,108 @@
+# Installing atvault, including on a phone
+
+Three things, in this order. The first is the one that blocks the phone.
+
+## 1. Host the two files in `public/`
+
+Mobile cannot use the development sign-in. That path relies on the OAuth
+localhost exception, which needs something serving `public/` on `127.0.0.1` —
+a phone has no way to do that. So a phone needs the hosted client, which needs
+a domain.
+
+atproto identifies a client by an HTTPS URL that serves its metadata, and a
+plugin has no URL of its own. Deploy both files under `/oauth/`, keeping their
+names:
+
+| File | Must be served at |
+|---|---|
+| `public/client-metadata.json` | `https://vault.brookie.blog/oauth/client-metadata.json` |
+| `public/callback.html` | `https://vault.brookie.blog/oauth/callback.html` |
+
+Any static host will do — Cloudflare Pages, Netlify, GitHub Pages, a directory
+on a server you already run. Requirements:
+
+- **HTTPS**, with a real certificate.
+- **Exact paths.** A redirect URI that does not match what the client document
+  declares is refused, and the mismatch is not reported helpfully.
+- `client-metadata.json` served as `application/json`.
+
+Those URLs live in `src/auth/config.ts` as `HOSTED`. Using a different domain
+means editing that and `public/client-metadata.json` together — a test fails if
+they drift apart.
+
+Check it before going further:
+
+```
+curl -s https://vault.brookie.blog/oauth/client-metadata.json | head
+scripts/probe-scope.sh hosted
+```
+
+The probe asks the authorization server whether it will accept the scope,
+without involving a browser. A refused scope otherwise looks, from inside
+Obsidian, exactly like a sign-in that silently did nothing.
+
+## 2. Publish a release
+
+Obsidian installs a plugin as three loose files, not as a repository, so a
+release has to carry the built `main.js`:
+
+```
+npm test && npm run build
+git tag 0.0.1 && git push --tags
+```
+
+The workflow in `.github/workflows/release.yml` builds, tests, checks the tag
+against `manifest.json`, and attaches `main.js`, `manifest.json`, `styles.css`
+and `versions.json`. A tag that disagrees with the manifest fails the build
+rather than producing a release Obsidian will refuse to install.
+
+## 3. Install it
+
+### On a phone, and anywhere else — BRAT
+
+[BRAT](https://github.com/TfTHacker/obsidian42-brat) installs plugins straight
+from a GitHub repository, and works on iOS and Android where copying files by
+hand mostly does not.
+
+1. Community plugins → Browse → install **BRAT** → enable.
+2. BRAT settings → **Add beta plugin** → paste this repository's URL.
+3. Enable **atvault** in Community plugins.
+
+BRAT will offer updates as new releases are tagged.
+
+### By hand, on a desktop
+
+Copy `main.js`, `manifest.json` and `styles.css` into:
+
+```
+<vault>/.obsidian/plugins/atvault/
+```
+
+Then enable it in Community plugins. On iOS this is genuinely awkward, which is
+why BRAT exists.
+
+## 4. Sign in on the phone
+
+Settings → atvault → enter your handle → **Connect**. The system browser opens,
+you authorise, and the callback page bounces back into Obsidian through
+`obsidian://atvault-auth`. Obsidian's own window never navigates away from the
+vault.
+
+Each Obsidian vault holds its own plugin settings, so the phone signs in
+separately and binds to a Space of its own accord. To put the phone on the same
+Space as the desktop, pick that Space rather than creating one — it is the same
+account, so it will be in the list.
+
+## Still open
+
+- **Nothing has been tested against a live PDS.** Every network path is covered
+  by tests against a fake agent, which proves the request shapes and nothing
+  about whether a real server accepts them. Expect to find things.
+- **Lexicon resolution needs DNS.** `blog.brookie.vault.*` resolves through a
+  `_lexicon.vault.brookie.blog` TXT record pointing at the repo holding the
+  schemas — see `scripts/publish-lexicons.mjs`. Until that exists a consent
+  screen may have no readable name to show for the space permission, and record
+  validation may refuse a collection it cannot resolve.
+- **Not in the community plugin store**, deliberately. Submitting something
+  whose every network path is unverified is how a notes plugin earns a
+  reputation it cannot shed.
