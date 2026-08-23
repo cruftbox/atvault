@@ -1,7 +1,7 @@
 {
   "id": "atvault",
   "name": "atvault",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "minAppVersion": "1.5.0",
   "description": "Your notes live in an atproto Space. Obsidian is one client for it.",
   "author": "brooke",

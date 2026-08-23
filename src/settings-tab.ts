@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, Setting } from 'obsidian'
+import { App, Notice, Platform, PluginSettingTab, Setting } from 'obsidian'
 import { describeError } from './backend/xrpc'
 import { HandleSuggest } from './handle-suggest'
 import type AtVaultPlugin from './main'
@@ -13,6 +13,8 @@ export class AtVaultSettingTab extends PluginSettingTab {
 	private loadingSpaces = false
 	/** True while the user is being asked to confirm a rebind. */
 	private rebinding = false
+	/** The sign-in URL, once there is one to send the user to. */
+	private authUrl: string | null = null
 	private spacesError: string | null = null
 
 	/** Space URI to the name it carries, once read. */
@@ -238,6 +240,23 @@ export class AtVaultSettingTab extends PluginSettingTab {
 		}
 	}
 
+	private renderAuthLink(containerEl: HTMLElement, url: string): void {
+		const setting = new Setting(containerEl)
+			.setName('Open the sign-in page')
+			.setDesc(Platform.isMobileApp
+				? 'Tap Sign in to authorise atvault in your browser. It will send you back here.'
+				: 'Authorise atvault in your browser, then come back. If it did not open by itself, use this link.')
+
+		const link = setting.controlEl.createEl('a', { text: 'Sign in', href: url })
+		link.setAttr('target', '_blank')
+		link.setAttr('rel', 'noopener')
+
+		setting.addButton((b) => b.setButtonText('Copy link').onClick(async () => {
+			await navigator.clipboard.writeText(url)
+			new Notice('atvault: sign-in link copied. Paste it into your browser.')
+		}))
+	}
+
 	private renderName(containerEl: HTMLElement, space: string): void {
 		let draft = this.names.get(space) ?? ''
 		new Setting(containerEl)
@@ -263,6 +282,7 @@ export class AtVaultSettingTab extends PluginSettingTab {
 
 	override display(): void {
 		this.visible = true
+		if (this.plugin.atSettings.did) this.authUrl = null
 		const { containerEl } = this
 		containerEl.empty()
 
@@ -283,12 +303,13 @@ export class AtVaultSettingTab extends PluginSettingTab {
 					}))
 				.addButton((b) => b.setButtonText('Sign out').onClick(() => void this.plugin.signOut().then(() => this.display())))
 		} else {
-			let handle = ''
+			let handle = this.plugin.atSettings.handle ?? ''
 			new Setting(containerEl)
 				.setName('Handle or DID')
-				.setDesc('Opens your browser to authorise this vault.')
+				.setDesc('Sign in through your browser to authorise this vault.')
 				.addText((t) => {
 					t.setPlaceholder('you.bsky.social')
+					t.setValue(handle)
 					t.onChange((v) => { handle = v })
 					// A mistyped handle fails at sign-in with nothing useful to say,
 					// so it is worth turning into a list to pick from. Off by request,
@@ -297,7 +318,17 @@ export class AtVaultSettingTab extends PluginSettingTab {
 						new HandleSuggest(this.app, t.inputEl, this.plugin.directory, (actor) => { handle = actor.handle })
 					}
 				})
-				.addButton((b) => b.setCta().setButtonText('Connect').onClick(() => void this.plugin.beginLogin(handle)))
+				.addButton((b) => b.setCta().setButtonText('Connect').onClick(async () => {
+					b.setDisabled(true).setButtonText('Preparing…')
+					this.authUrl = await this.plugin.beginLogin(handle)
+					this.display()
+				}))
+
+			// Building the URL takes a round trip, so the tap that asked for it has
+			// expired by the time there is anything to open. A mobile webview
+			// refuses to open a window without one, silently. A link the user taps
+			// carries its own activation and works everywhere.
+			if (this.authUrl) this.renderAuthLink(containerEl, this.authUrl)
 		}
 
 		if (did) {

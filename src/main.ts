@@ -1,4 +1,4 @@
-import { Notice, Plugin, requestUrl, TFile, type TAbstractFile } from 'obsidian'
+import { Notice, Platform, Plugin, requestUrl, TFile, type TAbstractFile } from 'obsidian'
 import { beginLogin, completeLogin, resumeLogin, sessionScope, signOut as oauthSignOut } from './auth/oauth'
 import { MemoryBackend } from './backend/memory'
 import { backendFor, storageFor } from './backend/select'
@@ -80,18 +80,38 @@ export default class AtVaultPlugin extends Plugin {
 		return this.atSettings.devLoopback ? loopback(this.atSettings.devLoopbackPort) : HOSTED
 	}
 
-	async beginLogin(identifier?: string): Promise<void> {
+	/**
+	 * Start sign-in, and return the URL to send the user to.
+	 *
+	 * Building that URL means a round trip to the authorization server, so by the
+	 * time there is anything to open, the tap that asked for it is long over. A
+	 * mobile webview blocks a popup with no user activation behind it, silently,
+	 * which is why this used to do nothing at all on a phone while working on
+	 * desktop, where Electron does not enforce that.
+	 *
+	 * So opening is attempted but never relied upon. The caller is handed the URL
+	 * and shows it as something to tap, which needs no activation to have
+	 * survived and works everywhere.
+	 */
+	async beginLogin(identifier?: string): Promise<string | null> {
 		const id = identifier?.trim() || this.atSettings.handle
-		if (!id) { new Notice('atvault: enter your handle in settings first.'); return }
+		if (!id) { new Notice('atvault: enter your handle in settings first.'); return null }
 		try {
-			// System browser, deliberately: never navigate Obsidian's own window
-			// away from the vault.
-			window.open(await beginLogin(this.identity(), id), '_blank')
+			const url = await beginLogin(this.identity(), id)
 			this.atSettings.handle = id
 			await this.persistSettings()
+
+			// Desktop opens from here. On mobile this is expected to do nothing.
+			if (!Platform.isMobileApp) {
+				// The system browser, deliberately: Obsidian's own window never
+				// navigates away from the vault.
+				window.open(url, '_blank')
+			}
+			return url
 		} catch (err) {
 			console.error('[atvault] login failed to start', err)
 			new Notice(`atvault: could not start sign-in — ${(err as Error).message}`)
+			return null
 		}
 	}
 
