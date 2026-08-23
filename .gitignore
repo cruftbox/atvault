@@ -3,3 +3,9 @@ main.js
 *.js.map
 .DS_Store
 data.json
+
+# wisp.place CLI session and deploy metadata
+.wisp-metadata.json
+.wisp.metadata.json
+.wisp/
+*.wisp.db
