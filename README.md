@@ -76,6 +76,18 @@ adapter is not a pluggable extension point, so a plugin cannot back a `TFile`
 with a remote record — the local folder is a real working copy and this is a
 reconciler, not a replicator.
 
+**One Obsidian vault, one Space.** Obsidian keeps plugin data per vault, so this
+is what the storage already does: two vaults have two independent bindings and
+switching between them switches Space, using the vault switcher Obsidian already
+has. There is no API to change vaults from inside a plugin, and wanting one was
+the wrong instinct — a Space picker made rebinding look like changing view, when
+it publishes the whole folder into another Space and pulls that Space's notes
+down into it. Nobody swapping a view expects that. So the picker appears while
+nothing is bound — a second device needs it, since there the Space is the thing
+that already exists — and after that only behind a warning that says plainly
+what it will do. Wanting a second Space is answered with a second Obsidian
+vault, not a dropdown.
+
 **Attachments.** Any file that is not Markdown is bytes in a blob, and its
 identity is that blob's CID — CIDv1, raw, sha-256, which the plugin computes
 locally so an unchanged image is recognised without downloading it. Two versions

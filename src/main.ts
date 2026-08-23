@@ -153,6 +153,11 @@ export default class AtVaultPlugin extends Plugin {
 		async (url) => (await requestUrl({ url })).json,
 	)
 
+	/** The Obsidian vault this plugin instance belongs to. */
+	vaultLabel(): string {
+		return this.app.vault.getName()
+	}
+
 	/** What the vault is doing, or null when nothing is bound. */
 	syncStatus(): SyncStatus | null {
 		return this.session?.status() ?? null

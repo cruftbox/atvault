@@ -11,6 +11,8 @@ export class AtVaultSettingTab extends PluginSettingTab {
 	/** Populated on demand; listing spaces is a network call. */
 	private spaces: string[] | null = null
 	private loadingSpaces = false
+	/** True while the user is being asked to confirm a rebind. */
+	private rebinding = false
 	private spacesError: string | null = null
 
 	/** Space URI to the name it carries, once read. */
@@ -34,14 +36,59 @@ export class AtVaultSettingTab extends PluginSettingTab {
 		if (this.visible) this.display()
 	}
 
+	/**
+	 * What this vault is bound to.
+	 *
+	 * A binding, not a mode. Obsidian keeps plugin data per vault, so one Obsidian
+	 * vault already means one Space — and the two switch together, by switching
+	 * Obsidian vault. Offering a dropdown made rebinding look like changing view,
+	 * when it publishes this folder into another Space and pulls that Space's
+	 * notes down into it. So the picker appears while nothing is bound, and after
+	 * that only behind a warning that says what it will do.
+	 */
 	private renderSpaces(containerEl: HTMLElement): void {
 		const current = this.plugin.atSettings.spaceUri
 
+		if (current && !this.rebinding) {
+			new Setting(containerEl)
+				.setName('Space')
+				.setDesc(`Obsidian vault “${this.plugin.vaultLabel()}” stores its notes in ${this.names.get(current) ?? shortSpace(current)}.`)
+				.addButton((b) => b.setButtonText('Change…').setWarning().onClick(() => {
+					this.rebinding = true
+					this.display()
+				}))
+
+			new Setting(containerEl)
+				.setName('Somewhere else to keep notes?')
+				.setDesc(
+					'Make another Obsidian vault and connect it to its own Space. Obsidian keeps ' +
+					'each vault separate, so switching between them switches Space too.',
+				)
+
+			this.renderName(containerEl, current)
+			return
+		}
+
+		if (this.rebinding) {
+			const warning = new Setting(containerEl)
+				.setName('Changing Space')
+				.setDesc(
+					'Every note in this vault will be published into the Space you pick, and ' +
+					'every note already in that Space will be added to this vault. Both end up ' +
+					'with everything. Nothing is deleted, here or there.',
+				)
+				.addButton((b) => b.setButtonText('Cancel').onClick(() => {
+					this.rebinding = false
+					this.display()
+				}))
+			warning.nameEl.addClass('atvault-error')
+		}
+
 		const setting = new Setting(containerEl)
-			.setName('Space')
-			.setDesc(current
-				? this.names.get(current) ?? shortSpace(current)
-				: 'None — storing notes as public records.')
+			.setName(this.rebinding ? 'Move to' : 'Space')
+			.setDesc(this.rebinding
+				? 'Pick the Space to move this vault to.'
+				: 'This vault is not connected to a Space yet, so notes are stored as public records.')
 
 		if (this.spaces === null) {
 			if (this.spacesError) {
@@ -60,36 +107,39 @@ export class AtVaultSettingTab extends PluginSettingTab {
 						.finally(() => { this.loadingSpaces = false; this.refresh() })
 				}
 			}
-		} else {
+		} else if (this.spaces.length > 0) {
+			// Needed on a second device, where the Space already exists and this vault
+			// is the new thing.
 			setting.addDropdown((d) => {
-				d.addOption('', 'None (public records)')
+				d.addOption('', 'Choose…')
 				for (const uri of this.spaces!) d.addOption(uri, this.names.get(uri) ?? shortSpace(uri))
-				d.setValue(current ?? '')
+				d.setValue('')
 				d.onChange(async (v) => {
-					await this.plugin.selectSpace(v || null)
+					if (!v) return
+					this.rebinding = false
+					await this.plugin.selectSpace(v)
 					this.display()
 				})
 			})
 		}
 
-		setting.addButton((b) => b.setButtonText('Create').onClick(async () => {
+		setting.addButton((b) => b.setButtonText('Create new').onClick(async () => {
 			try {
 				const uri = await this.plugin.createSpace()
 				this.spaces = null
 				this.spacesError = null
 				this.names.clear()
+				this.rebinding = false
 				await this.plugin.selectSpace(uri)
-				new Notice('atvault: space created and bound to this vault.')
+				new Notice('atvault: space created, and this vault now stores its notes there.')
 				this.display()
 			} catch (err) {
 				new Notice(`atvault: could not create a space — ${describeError(err)}`, 12_000)
 			}
 		}))
-
-		if (current) this.renderName(containerEl, current)
 	}
 
-	/** Read the names of every listed space, so the dropdown is legible. */
+	/** Read the names of every listed space, so they are legible as names. */
 	private loadNames(uris: string[]): void {
 		const missing = uris.filter((uri) => !this.names.has(uri))
 		if (missing.length === 0) return
