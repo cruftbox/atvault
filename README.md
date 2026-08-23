@@ -4,10 +4,14 @@ Your notes live in an atproto Space. Obsidian is one client for it.
 
 ## The idea
 
-Obsidian has a vault. Notion has a workspace. Apple has Notes. They are all the
-same idea: a place where your stuff lives, owned by the app. A Space makes that
-a protocol-level primitive instead — your stuff lives in your Space, and apps are
-just places you go to work with it.
+Obsidian keeps your notes as markdown files in a folder. They are already yours,
+and that is most of the problem solved. What is missing is reach: to read them on
+your phone you need Obsidian Sync, or Dropbox, or git, and to read them from
+anything that is not Obsidian you need it running on the same disk.
+
+A Space closes that gap without giving the notes away. They become records in
+storage attached to your own atproto account, so they sync between your devices,
+and any client you authorise can read them. Nothing owns them on the way past.
 
 A note is a record. `Books/The Dispossessed.md` is not a file; it is a record
 whose `path` field happens to look like one. Folders are a projection of those
