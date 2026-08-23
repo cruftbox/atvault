@@ -14,6 +14,7 @@ import type { Actor, Directory } from './platform/directory'
  */
 export class HandleSuggest extends AbstractInputSuggest<Actor> {
 	private timer: ReturnType<typeof setTimeout> | null = null
+	private supersede: (() => void) | null = null
 
 	constructor(
 		app: App,
@@ -28,15 +29,23 @@ export class HandleSuggest extends AbstractInputSuggest<Actor> {
 	protected async getSuggestions(query: string): Promise<Actor[]> {
 		const q = query.trim().replace(/^@/, '')
 		if (q.length < 2) return []
-		await this.settle()
+		if (!(await this.settle())) return []
 		return this.directory.search(q)
 	}
 
-	/** Wait for typing to pause, so one search happens rather than one per key. */
-	private settle(): Promise<void> {
+	/**
+	 * Wait for typing to pause, so one search happens rather than one per key.
+	 *
+	 * Resolves false when a later keystroke supersedes this one. Simply dropping
+	 * the earlier timer left its promise pending forever, so every keystroke but
+	 * the last leaked an await that never settled.
+	 */
+	private settle(): Promise<boolean> {
+		this.supersede?.()
 		if (this.timer) clearTimeout(this.timer)
 		return new Promise((resolve) => {
-			this.timer = setTimeout(resolve, this.debounceMs)
+			this.supersede = () => resolve(false)
+			this.timer = setTimeout(() => { this.supersede = null; resolve(true) }, this.debounceMs)
 		})
 	}
 

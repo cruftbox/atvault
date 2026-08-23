@@ -408,6 +408,42 @@ describe('VaultSession — rebinding to a different Space', () => {
   })
 })
 
+describe('VaultSession — an empty backend is not a mass deletion', () => {
+  it('does not delete the vault when pointed at a backend that knows nothing', async () => {
+    // What the in-memory developer command does. Handing real sync state to an
+    // empty backend makes every tracked document look deleted from the remote,
+    // and the reconciler acts on deletions it believes in.
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'a.md': 'one', 'b.md': 'two' })
+    const saved: SyncState[] = []
+    const real = new VaultSession(vault, space, hostSaving(saved), options)
+    await real.fullSync()
+    const stateForTheRealSpace = saved.at(-1)!
+    expect(Object.keys(stateForTheRealSpace.docs)).toHaveLength(2)
+
+    // Starting from nothing is what makes it safe.
+    const scratch = new VaultSession(new FakeVault({ 'a.md': 'one', 'b.md': 'two' }),
+      new MemoryBackend(), fakeHost().host, options, emptyState())
+    await scratch.fullSync()
+
+    expect((await vault.list()).sort()).toEqual(['a.md', 'b.md'])
+  })
+
+  it('deletes everything if the old state is carried across, which is the trap', async () => {
+    const space = new MemoryBackend()
+    const vault = new FakeVault({ 'a.md': 'one', 'b.md': 'two' })
+    const saved: SyncState[] = []
+    await new VaultSession(vault, space, hostSaving(saved), options).fullSync()
+
+    // Pinning the failure mode rather than the fix: this is what the developer
+    // command used to do, and it emptied the vault.
+    const wrong = new VaultSession(vault, new MemoryBackend(), fakeHost().host, options, saved.at(-1)!)
+    await wrong.fullSync()
+
+    expect(await vault.list()).toEqual([])
+  })
+})
+
 describe('VaultSession — deleting a folder', () => {
   async function twoDevices(files: Record<string, string>) {
     const space = new MemoryBackend()

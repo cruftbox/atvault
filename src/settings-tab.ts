@@ -302,8 +302,10 @@ export class AtVaultSettingTab extends PluginSettingTab {
 					.onClick(async () => {
 						const handle = this.plugin.atSettings.handle
 						await this.plugin.signOut()
+						// Same as Connect: the URL has to be rendered as something to
+						// tap, since nothing opens by itself on a phone.
+						this.authUrl = handle ? await this.plugin.beginLogin(handle) : null
 						this.display()
-						if (handle) await this.plugin.beginLogin(handle)
 					}))
 				.addButton((b) => b.setButtonText('Sign out').onClick(() => void this.plugin.signOut().then(() => this.display())))
 		} else {

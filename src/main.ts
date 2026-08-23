@@ -37,6 +37,7 @@ export default class AtVaultPlugin extends Plugin {
 		this.statusBar.setText('atvault: not connected')
 		this.settingTab = new AtVaultSettingTab(this.app, this)
 		this.addSettingTab(this.settingTab)
+		this.listen()
 
 		// The authorization server redirects to a static page we host, which
 		// bounces here. A plugin has no URL of its own to be redirected to.
@@ -60,7 +61,11 @@ export default class AtVaultPlugin extends Plugin {
 		this.addCommand({
 			id: 'dev-offline-space',
 			name: 'Developer: connect to an in-memory space',
-			callback: () => void this.start(new MemoryBackend()).then(() => this.session?.fullSync())
+			// Starts from nothing, deliberately. Handing the real sync state to an
+			// empty backend makes every tracked document look deleted, and the
+			// reconciler would faithfully delete the files to match.
+			callback: () => void this.start(new MemoryBackend(), emptyState())
+				.then(() => this.session?.fullSync())
 				.then(() => new Notice('atvault: connected to an in-memory space. Nothing leaves this device.')),
 		})
 
@@ -274,25 +279,21 @@ export default class AtVaultPlugin extends Plugin {
 		}
 	}
 
-	private async start(backend: SpaceBackend): Promise<void> {
-		// Whatever the previous session still had queued goes out before the new
-		// one takes over — a rebind must not drop edits made a second ago.
-		await this.teardown()
-
-		this.session = new VaultSession(
-			new ObsidianVault(this.app.vault),
-			backend,
-			this.host(),
-			{ device: this.atSettings.deviceName },
-			this.atSettings.syncState,
-		)
-
+	/**
+	 * Vault events, wired once for the life of the plugin.
+	 *
+	 * `registerEvent` ties a listener to the plugin, not to a session, so doing
+	 * this inside `start()` stacked another full set every time a vault was bound
+	 * to a different Space. Every edit then fired as many times as the user had
+	 * ever rebound. They dispatch to whichever session exists now, or to nothing.
+	 */
+	private listen(): void {
 		// Registered once the layout is ready, deliberately. Obsidian replays
 		// `create` for every existing file during startup, which would mark a whole
 		// vault dirty and make every launch re-read every note. `resume()` scans
 		// the working copy instead, and reads only what actually changed.
 		this.app.workspace.onLayoutReady(() => {
-			// Obsidian only ever says a file is different, never how — which is
+			// Obsidian only ever says a file is different, never how, which is
 			// exactly why the engine keeps the last synced content as a merge base.
 			this.registerEvent(this.app.vault.on('modify', (f) => this.touch(f)))
 			this.registerEvent(this.app.vault.on('create', (f) => this.touch(f)))
@@ -315,6 +316,26 @@ export default class AtVaultPlugin extends Plugin {
 		this.registerDomEvent(window, 'blur', () => void this.session?.flush())
 		// Coming back is the moment to pull, for the same reason in reverse.
 		this.registerDomEvent(window, 'focus', () => void this.session?.focused())
+		// A phone never blurs a window. Backgrounding is the only warning there is
+		// that the app may not get another chance to write.
+		this.registerDomEvent(document, 'visibilitychange', () => {
+			if (document.hidden) void this.session?.flush()
+			else void this.session?.focused()
+		})
+	}
+
+	private async start(backend: SpaceBackend, state = this.atSettings.syncState): Promise<void> {
+		// Whatever the previous session still had queued goes out before the new
+		// one takes over — a rebind must not drop edits made a second ago.
+		await this.teardown()
+
+		this.session = new VaultSession(
+			new ObsidianVault(this.app.vault),
+			backend,
+			this.host(),
+			{ device: this.atSettings.deviceName },
+			state,
+		)
 
 		this.session.start()
 	}
