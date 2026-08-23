@@ -323,6 +323,11 @@ export class VaultSession {
     await this.engine.observeRename(from, to)
   }
 
+  /** A folder went. Everything that was in it went with it. */
+  async deletedFolder(path: string): Promise<void> {
+    await this.engine.observeFolderDelete(path)
+  }
+
   /** A live delete event — the only evidence we accept for propagating one. */
   async deleted(path: string): Promise<void> {
     await this.engine.observeDelete(path)

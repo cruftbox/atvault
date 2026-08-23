@@ -300,7 +300,11 @@ export default class AtVaultPlugin extends Plugin {
 				void this.session?.renamed(oldPath, f.path)
 			}))
 			this.registerEvent(this.app.vault.on('delete', (f: TAbstractFile) => {
-				void this.session?.deleted(f.path)
+				// A folder carries its documents with it. Obsidian does not
+				// necessarily report each one going, so they are found by prefix.
+				void (f instanceof TFile
+					? this.session?.deleted(f.path)
+					: this.session?.deletedFolder(f.path))
 			}))
 		})
 		this.registerEvent(this.app.workspace.on('file-open', (file) => {

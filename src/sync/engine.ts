@@ -3,7 +3,7 @@ import { blobCid } from '../model/cid'
 import { EAGER_BLOB_LIMIT, type DocumentRecord } from '../model/document'
 import { isTextDocument, mimeType } from '../model/media'
 import { NSID_DOCUMENT } from '../model/nsids'
-import type { VaultPort } from '../platform/vault'
+import { parentPath, type VaultPort } from '../platform/vault'
 import type { Action } from './actions'
 import { DocIndex } from './doc-index'
 import { reconcile, type LocalFile, type ReconcileCtx, type RemoteView } from './reconcile'
@@ -164,6 +164,25 @@ export class SyncEngine {
       const rkey = this.docs.rkeyForPath(path)
       if (!rkey) return
       await this.reconcileOne({ rkey, observedDelete: true })
+    })
+  }
+
+  /**
+   * Record that a folder was deleted, which means every document under it was.
+   *
+   * A folder is not a record, so there is nothing to delete for the folder
+   * itself. Obsidian reports the folder going, and the documents inside it have
+   * to be found by prefix: without this the other device keeps every one of
+   * them, which looks exactly like deleting a folder not working.
+   */
+  observeFolderDelete(folder: string): Promise<void> {
+    return this.serialize(async () => {
+      const prefix = folder.endsWith('/') ? folder : `${folder}/`
+      // Snapshotted, because reconciling a delete removes entries as we go.
+      const inside = this.docs.all().filter((d) => d.path.startsWith(prefix))
+      for (const doc of inside) {
+        await this.reconcileOne({ rkey: doc.rkey, observedDelete: true })
+      }
     })
   }
 
@@ -508,9 +527,14 @@ export class SyncEngine {
           }
           break
         }
-        case 'delete-local':
+        case 'delete-local': {
           await this.vault.delete(a.path)
+          // The folder it was in may now be empty, and an empty folder left
+          // behind reads as a delete that did not arrive.
+          const folder = parentPath(a.path)
+          if (folder) await this.vault.deleteFolderIfEmpty(folder)
           break
+        }
         case 'adopt':
           this.docs.track({ rkey: a.rkey, path: a.path, baseCid: a.cid, baseContent: a.content })
           break

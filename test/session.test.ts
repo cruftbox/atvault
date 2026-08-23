@@ -408,6 +408,71 @@ describe('VaultSession — rebinding to a different Space', () => {
   })
 })
 
+describe('VaultSession — deleting a folder', () => {
+  async function twoDevices(files: Record<string, string>) {
+    const space = new MemoryBackend()
+    const laptop = new FakeVault(files)
+    const phone = new FakeVault()
+    const a = new VaultSession(laptop, space, fakeHost().host, options)
+    const b = new VaultSession(phone, space, fakeHost().host, options)
+    await a.fullSync()
+    await b.fullSync()
+    return { space, laptop, phone, a, b }
+  }
+
+  it('carries every document in the folder to the other device', async () => {
+    const { space, laptop, phone, a, b } = await twoDevices({
+      'Trip/day one.md': 'arrived',
+      'Trip/day two.md': 'left',
+      'Keep/other.md': 'untouched',
+    })
+    expect(await phone.list()).toHaveLength(3)
+
+    // Obsidian reports the folder going. The documents inside it have to be
+    // found by prefix, or the other device keeps all of them.
+    await laptop.delete('Trip/day one.md')
+    await laptop.delete('Trip/day two.md')
+    await a.deletedFolder('Trip')
+    await b.sync()
+
+    expect(space.listSync().map((d) => d.record.path)).toEqual(['Keep/other.md'])
+    expect(await phone.list()).toEqual(['Keep/other.md'])
+  })
+
+  it('leaves documents outside the folder alone', async () => {
+    const { space, laptop, a } = await twoDevices({
+      'Trip/a.md': 'x',
+      'Trips-elsewhere.md': 'not in that folder',
+    })
+
+    await laptop.delete('Trip/a.md')
+    await a.deletedFolder('Trip')
+
+    // A prefix match without the slash would have taken Trips-elsewhere.md too.
+    expect(space.listSync().map((d) => d.record.path)).toEqual(['Trips-elsewhere.md'])
+  })
+
+  it('tidies the folder away on the other device once it is empty', async () => {
+    const { laptop, phone, a, b } = await twoDevices({ 'Trip/only.md': 'x' })
+
+    await laptop.delete('Trip/only.md')
+    await a.deletedFolder('Trip')
+    await b.sync()
+
+    expect(await phone.list()).toEqual([])
+    // An empty folder left behind reads as a delete that did not arrive.
+    expect(phone.emptiedFolders).toContain('Trip')
+  })
+
+  it('does nothing for a folder that held nothing tracked', async () => {
+    const { space, a } = await twoDevices({ 'Keep/other.md': 'x' })
+
+    await a.deletedFolder('Empty')
+
+    expect(space.listSync()).toHaveLength(1)
+  })
+})
+
 describe('VaultSession — polling cadence', () => {
   const settle = () => new Promise((r) => setTimeout(r, 0))
   // pollMs is the ceiling, activePollMs the floor.

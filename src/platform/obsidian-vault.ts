@@ -1,5 +1,5 @@
-import { normalizePath, TFile, type Vault } from 'obsidian'
-import type { VaultPort } from './vault'
+import { normalizePath, TFile, TFolder, type Vault } from 'obsidian'
+import { parentPath, type VaultPort } from './vault'
 
 export class ObsidianVault implements VaultPort {
   constructor(private readonly vault: Vault) {}
@@ -70,10 +70,16 @@ export class ObsidianVault implements VaultPort {
     return this.vault.getAbstractFileByPath(normalizePath(path)) instanceof TFile
   }
 
+  async deleteFolderIfEmpty(path: string): Promise<void> {
+    const f = this.vault.getAbstractFileByPath(normalizePath(path))
+    if (!(f instanceof TFolder) || f.children.length > 0) return
+    await this.vault.trash(f, true)
+  }
+
   /** Folders are a projection of paths, but Obsidian still needs them to exist. */
   private async ensureFolder(path: string): Promise<void> {
-    const dir = path.slice(0, path.lastIndexOf('/'))
-    if (!dir || dir === path) return
+    const dir = parentPath(path)
+    if (!dir) return
     if (this.vault.getAbstractFileByPath(dir)) return
     try {
       await this.vault.createFolder(dir)

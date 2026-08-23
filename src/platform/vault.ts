@@ -6,6 +6,18 @@
  * and this port is how we drive it. Keeping it this narrow is also what lets the
  * whole sync engine be tested without launching Obsidian.
  */
+/**
+ * The folder a path sits in, or null when it sits at the root.
+ *
+ * Null matters. `lastIndexOf('/')` returns -1 for a root-level path, and
+ * slicing to -1 quietly drops the last character instead, so `note.md` became
+ * the folder `note.m` and every note in a vault root created one.
+ */
+export function parentPath(path: string): string | null {
+  const at = path.lastIndexOf('/')
+  return at > 0 ? path.slice(0, at) : null
+}
+
 /** What the filesystem can tell us about a file without opening it. */
 export interface FileStat {
   mtime: number
@@ -29,6 +41,15 @@ export interface VaultPort {
   writeBinary(path: string, data: Uint8Array): Promise<void>
   move(from: string, to: string): Promise<void>
   delete(path: string): Promise<void>
+  /**
+   * Remove a folder, but only if nothing is left in it.
+   *
+   * Applying a remote deletion empties the folder its document was in, and an
+   * empty folder left behind reads as "the delete did not arrive". Conditional
+   * on being empty, so a folder holding anything the user still has is never
+   * touched.
+   */
+  deleteFolderIfEmpty(path: string): Promise<void>
   exists(path: string): Promise<boolean>
 }
 
@@ -80,5 +101,9 @@ export class FakeVault implements VaultPort {
     this.mtimes.set(to, mtime)
   }
   async delete(path: string) { this.files.delete(path); this.mtimes.delete(path) }
+  /** Folders are implied by paths here, so there is nothing to remove. Recorded
+   *  so tests can see what the engine asked for. */
+  emptiedFolders: string[] = []
+  async deleteFolderIfEmpty(path: string) { this.emptiedFolders.push(path) }
   async exists(path: string) { return this.files.has(path) }
 }
