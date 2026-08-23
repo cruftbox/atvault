@@ -30,3 +30,29 @@
 .atvault-activity-message {
 	color: var(--text-muted);
 }
+
+/* Handles, DIDs, space URIs and scopes are all single unbroken tokens. Left to
+   themselves they refuse to wrap and stretch the pane sideways on a phone.
+   Scoped to this plugin's own settings rather than everyone's. */
+.atvault-settings .setting-item-description,
+.atvault-settings .setting-item-name {
+	overflow-wrap: anywhere;
+	min-width: 0;
+}
+
+/* Scopes, URIs and revisions are single unbroken tokens. Without this they
+   refuse to wrap and stretch the settings pane sideways on a phone. */
+.atvault-value {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	margin-top: var(--size-2-2);
+}
+
+.atvault-activity-message,
+.atvault-activity .atvault-error {
+	overflow-wrap: anywhere;
+	min-width: 0;
+}

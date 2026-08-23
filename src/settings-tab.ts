@@ -222,9 +222,10 @@ export class AtVaultSettingTab extends PluginSettingTab {
 
 		// The cursor is how far through the Space's history we are. Meaningless
 		// to a user, and the first thing worth seeing when a sync misbehaves.
-		new Setting(containerEl)
+		const synced = new Setting(containerEl)
 			.setName('Synced through')
-			.setDesc(status.cursor ?? 'nothing yet — the next sync reads the whole Space')
+			.setDesc(status.cursor ? '' : 'nothing yet, so the next sync reads the whole Space')
+		if (status.cursor) synced.descEl.createDiv({ text: status.cursor, cls: 'atvault-value' })
 
 		if (status.activity.length === 0) return
 
@@ -285,6 +286,9 @@ export class AtVaultSettingTab extends PluginSettingTab {
 		if (this.plugin.atSettings.did) this.authUrl = null
 		const { containerEl } = this
 		containerEl.empty()
+		// Scopes settings CSS to this pane, so wrapping rules cannot leak into
+		// other plugins' settings.
+		containerEl.addClass('atvault-settings')
 
 		new Setting(containerEl).setName('Account').setHeading()
 
@@ -337,12 +341,12 @@ export class AtVaultSettingTab extends PluginSettingTab {
 				.setDesc('Checking…')
 			void this.plugin.grantedScope().then((scope) => {
 				const hasSpace = scope.split(/\s+/).some((s) => s.startsWith('space:'))
-				row.setDesc(
-					(hasSpace
-						? 'Includes space access. '
-						: 'No space access was granted — creating or opening a space will fail. Reconnect. ') +
-					(scope || 'unknown'),
-				)
+				row.setDesc(hasSpace
+					? 'Includes space access.'
+					: 'No space access was granted, so creating or opening a space will fail. Reconnect.')
+				// A scope is one long unbroken token. Left in the description it
+				// cannot wrap, so it widens the whole settings pane on a phone.
+				row.descEl.createDiv({ text: scope || 'unknown', cls: 'atvault-value' })
 			}).catch(() => row.setDesc('Could not read the granted permissions.'))
 		}
 
