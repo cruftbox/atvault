@@ -11,10 +11,9 @@
 <h2>The idea</h2>
 
 <p>
-  Obsidian has a vault. Notion has a workspace. Apple has Notes. They are all the
-  same idea: a place where your stuff lives, owned by the app. A Space makes that
-  a protocol-level primitive instead — your stuff lives in your Space, and apps
-  are just places you go to work with it.
+  Obsidian has a vault. Notion has a workspace. Apple has Notes. Each is a place
+  your stuff lives, owned by the app. A Space makes it part of the protocol
+  instead: your notes live in your Space, and apps are ways to work with them.
 </p>
 
 <p>
@@ -41,41 +40,35 @@
 <h2>Status</h2>
 
 <p>
-  Alpha, and honestly so. Sign-in and sync work against a real PDS. Incremental
-  sync, naming a vault, and the sync-state panel are newer and have not been
-  exercised live yet. It is not in the Obsidian community plugin store, on
-  purpose: a notes plugin whose network paths are unverified is how one earns a
-  reputation it cannot shed.
+  Alpha. Sign-in and sync work against a real PDS. Incremental sync, naming a
+  vault, and the sync-state panel are newer and untested there. Not in the
+  Obsidian community plugin store yet. Too much of it is still unverified.
 </p>
 
 <p>
-  Spaces are alpha too. The one this uses is
-  <code>blog.brookie.vault.space</code>, declared
-  <a href="https://vault.brookie.blog/oauth/client-metadata.json">by this
-  client</a> and resolved through a <code>_lexicon</code> DNS record on this
-  domain.
+  Spaces are alpha too. This one is <code>blog.brookie.vault.space</code>,
+  resolved through a <code>_lexicon</code> DNS record on this domain.
 </p>
 
 <h2>Installing it</h2>
 
 <p>
   Through <a href="https://github.com/TfTHacker/obsidian42-brat">BRAT</a>, which
-  installs Obsidian plugins from a repository and works on phones, where copying
-  files by hand mostly does not. See <code>INSTALL.md</code> in the source.
+  installs Obsidian plugins from a repository. It works on phones; copying files
+  by hand mostly does not. See <code>INSTALL.md</code> in the source.
 </p>
 
 <h2>What it is not</h2>
 
 <ul>
   <li><strong>Not encrypted.</strong> A Space controls who can read your notes.
-    It does not hide them from your host, or from the space's authority. That is
-    the same deal as any hosted notes app, and it is the price of your notes
-    being readable by other clients at all — which is the entire point of putting
-    them in a Space.</li>
-  <li><strong>Not collaborative editing.</strong> One author per document. Two
-    people cannot edit one note at the same time, deliberately: merging
-    concurrent divergent text reconstructed from whole-file diffs is where
-    projects of this shape go to die.</li>
+    Your host can still read them, and so can the space's authority. Encrypting
+    them would make them unreadable to other clients, which is what a Space is
+    for.</li>
+  <li><strong>Not collaborative editing.</strong> One author per document, so two
+    people cannot edit the same note. Merging concurrent edits reconstructed from
+    whole-file diffs is hard to get right, and it is deferred rather than done
+    badly.</li>
 </ul>
 
 <hr>

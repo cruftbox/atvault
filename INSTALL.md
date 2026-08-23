@@ -96,8 +96,8 @@ Copy `main.js`, `manifest.json` and `styles.css` into:
 <vault>/.obsidian/plugins/atvault/
 ```
 
-Then enable it in Community plugins. On iOS this is genuinely awkward, which is
-why BRAT exists.
+Then enable it in Community plugins. On iOS this is awkward enough that BRAT
+exists for it.
 
 ## 4. Sign in on the phone
 
