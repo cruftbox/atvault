@@ -26,14 +26,14 @@ plugin loads inert and reports "not connected".
 | Debounced batching write queue | done |
 | `VaultSession` over vault, backend and host ports | done |
 | Obsidian vault adapter and plugin entry | done |
-| `PublicRepoBackend` over `com.atproto.repo.*` | done, untested against a live PDS |
-| OAuth via `@atcute/oauth-browser-client` | done, untested against a live PDS |
-| `SpacesBackend` over `com.atproto.space.*` | done, untested against a live PDS |
+| `PublicRepoBackend` over `com.atproto.repo.*` | done |
+| OAuth via `@atcute/oauth-browser-client` | done, works against a live PDS |
+| `SpacesBackend` over `com.atproto.space.*` | done, works against a live PDS |
 | Incremental sync over `listRepoOps` | done, untested against a live PDS |
 | Attachments as blobs | done, untested against a live PDS |
 | Lazy fetch for large attachments | done, untested against a live PDS |
 | Inline-to-blob spill for large text | schema only |
-| Naming a vault | done, untested against a live PDS |
+| Naming a vault | done, untested — needs its lexicon published |
 | Sync-state UI | done |
 | Sharing a vault | not started |
 | Mount points and migration | not started |
@@ -277,17 +277,23 @@ whole point of using one.
   `vault.brookie.blog` and a `_lexicon` DNS TXT record on it. Nothing resolves lexicons
   yet, so this is not blocking, but it will be before anyone else's client can
   read the Space.
-- **Nothing has touched a live PDS yet.** Every network path is covered by tests
-  against a fake agent, which proves the request shapes and nothing about
-  whether a real server accepts them.
-- **`vault.brookie.blog` has to actually exist.** Two separate things need it:
-  - `public/client-metadata.json` and `public/callback.html`, for production
-    sign-in. The loopback development client avoids this.
-  - **The space type declaration.** `blog.brookie.vault.space` must resolve to the
-    Lexicon in `lexicons/`, via a `_lexicon` DNS TXT record on `vault.brookie.blog`.
-    A consent screen renders a `space:` scope using the declaration's `name`, so
-    until it resolves there may be nothing user-legible to show, and the space
-    permission can be absent from the consent screen entirely.
+- **Verified live, in part.** Sign-in and sync have run against a real PDS and
+  work. Everything added since has not: incremental sync over `listRepoOps`,
+  naming a vault, the adaptive poll and the sync-state panel are all covered
+  only by tests against a fake agent, which prove the request shapes and nothing
+  about whether a real server accepts them. `scripts/check-hosting.sh` checks the
+  parts that fail silently rather than loudly.
+- **`vault.brookie.blog` needs somewhere to point.** The `_lexicon` TXT record
+  exists and resolves, and the schemas are published — but the name has no host,
+  so `public/client-metadata.json` and `public/callback.html` are not served.
+  Desktop can avoid this with the loopback development client. A phone cannot:
+  that path needs something serving `public/` on `127.0.0.1`, which a phone has
+  no way to do. See [INSTALL.md](INSTALL.md).
+
+- **Publishing lexicons is a separate step from editing them**, so the two drift
+  silently — and a collection whose schema is unpublished may be refused at write
+  time rather than at grant time. `scripts/check-hosting.sh` compares what is
+  published against `lexicons/`.
 - **Realtime push needs a service we do not have.** `registerNotify` /
   `notifyWrite` exist, but they are syncer-to-host: you register a service
   endpoint — a DID with a service fragment — authenticated with a space

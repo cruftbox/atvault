@@ -33,9 +33,14 @@ they drift apart.
 Check it before going further:
 
 ```
-curl -s https://vault.brookie.blog/oauth/client-metadata.json | head
+scripts/check-hosting.sh                 # or: scripts/check-hosting.sh https://your.domain
 scripts/probe-scope.sh hosted
 ```
+
+`check-hosting.sh` verifies the things that fail *silently*: that the document is
+reachable and served as JSON, that its `client_id` equals its own URL, that the
+scope and redirect match the repo, that the callback page loads, and that the
+published lexicons still match `lexicons/`.
 
 The probe asks the authorization server whether it will accept the scope,
 without involving a browser. A refused scope otherwise looks, from inside
@@ -95,14 +100,13 @@ account, so it will be in the list.
 
 ## Still open
 
-- **Nothing has been tested against a live PDS.** Every network path is covered
-  by tests against a fake agent, which proves the request shapes and nothing
-  about whether a real server accepts them. Expect to find things.
-- **Lexicon resolution needs DNS.** `blog.brookie.vault.*` resolves through a
-  `_lexicon.vault.brookie.blog` TXT record pointing at the repo holding the
-  schemas — see `scripts/publish-lexicons.mjs`. Until that exists a consent
-  screen may have no readable name to show for the space permission, and record
-  validation may refuse a collection it cannot resolve.
+- **Verified live, in part.** Sign-in and sync work against a real PDS.
+  Incremental sync over `listRepoOps`, naming a vault, the adaptive poll and the
+  sync-state panel postdate that and are covered only by tests against a fake
+  agent. Expect to find things.
+- **Publish the lexicons after editing them.** `_lexicon.vault.brookie.blog`
+  resolves and the schemas are published, but publishing is a separate step from
+  editing, so they drift. `scripts/check-hosting.sh` compares the two.
 - **Not in the community plugin store**, deliberately. Submitting something
   whose every network path is unverified is how a notes plugin earns a
   reputation it cannot shed.
