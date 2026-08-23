@@ -83,7 +83,7 @@ from a GitHub repository, and works on iOS and Android where copying files by
 hand mostly does not.
 
 1. Community plugins → Browse → install **BRAT** → enable.
-2. BRAT settings → **Add beta plugin** → paste this repository's URL.
+2. BRAT settings, **Add beta plugin**, paste `https://github.com/abcbrookie/atvault`.
 3. Enable **atvault** in Community plugins.
 
 BRAT will offer updates as new releases are tagged.

@@ -1,5 +1,7 @@
 # atvault
 
+[github.com/abcbrookie/atvault](https://github.com/abcbrookie/atvault)
+
 Your notes live in an atproto Space. Obsidian is one client for it.
 
 ## The idea
