@@ -1,3 +1,4 @@
+<!-- Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md. -->
 # Testing atvault
 
 Three levels, in increasing order of what they prove and what they cost to set up.
@@ -72,8 +73,8 @@ servers are only *encouraged* to support this exception, so yours may refuse.
 
 Deploy `public/` as-is, so that these URLs resolve:
 
-- `https://vault.brookie.blog/oauth/client-metadata.json`
-- `https://vault.brookie.blog/oauth/callback`
+- `https://cruftbox.com/atvault/oauth/client-metadata.json`
+- `https://cruftbox.com/atvault/oauth/callback.html`
 
 Any static host works. Then leave the development toggle off.
 

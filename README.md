@@ -1,6 +1,8 @@
+<!-- Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md. -->
 # atvault
 
-[github.com/abcbrookie/atvault](https://github.com/abcbrookie/atvault)
+[github.com/cruftbox/atvault](https://github.com/cruftbox/atvault), a fork of
+[github.com/abcbrookie/atvault](https://github.com/abcbrookie/atvault). Differences are listed in `CHANGES-FORK.md`.
 
 Your notes live in an atproto Space. Obsidian is one client for it.
 

@@ -1,3 +1,4 @@
+<!-- Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md. -->
 # Installing atvault, including on a phone
 
 Three things, in this order. The first is the one that blocks the phone.
@@ -14,9 +15,9 @@ plugin has no URL of its own. `public/` is laid out exactly as it is served, so
 deploy it as-is:
 
 ```
-public/index.html                  ->  https://vault.brookie.blog/
-public/oauth/client-metadata.json  ->  https://vault.brookie.blog/oauth/client-metadata.json
-public/oauth/callback.html         ->  https://vault.brookie.blog/oauth/callback.html
+public/index.html                  ->  https://cruftbox.com/atvault/
+public/oauth/client-metadata.json  ->  https://cruftbox.com/atvault/oauth/client-metadata.json
+public/oauth/callback.html         ->  https://cruftbox.com/atvault/oauth/callback.html
 ```
 
 The development client uses the same paths on `127.0.0.1`, so there is one
@@ -83,7 +84,8 @@ from a GitHub repository, and works on iOS and Android where copying files by
 hand mostly does not.
 
 1. Community plugins → Browse → install **BRAT** → enable.
-2. BRAT settings, **Add beta plugin**, paste `https://github.com/abcbrookie/atvault`.
+2. BRAT settings, **Add beta plugin**, paste `https://github.com/cruftbox/atvault`. The repo is private,
+   so BRAT also needs a GitHub token with read access to it.
 3. Enable **atvault** in Community plugins.
 
 BRAT will offer updates as new releases are tagged.
