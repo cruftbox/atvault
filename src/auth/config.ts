@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { NSID_DOCUMENT, NSID_INFO, SPACE_TYPE } from '../model/nsids'
 
 /**
@@ -60,8 +61,8 @@ export interface ClientIdentity {
  * that does not match exactly is refused by the authorization server.
  */
 export const HOSTED: ClientIdentity = {
-	clientId: 'https://vault.brookie.blog/oauth/client-metadata.json',
-	redirectUri: 'https://vault.brookie.blog/oauth/callback.html',
+	clientId: 'https://cruftbox.com/atvault/oauth/client-metadata.json',
+	redirectUri: 'https://cruftbox.com/atvault/oauth/callback.html',
 }
 
 /**

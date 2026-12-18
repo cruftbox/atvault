@@ -6,8 +6,14 @@
 # is indistinguishable from a sign-in that silently did nothing. This prints the
 # server's actual reason.
 #
-# Usage: scripts/probe-scope.sh [label]
-AS="https://spaces-alpha.host.bsky.network"
+# Usage: [AS=<authorization server>] scripts/probe-scope.sh [label]
+#
+# Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
+# AS can be overridden, because the server that matters is the one named in
+# your PDS's /.well-known/oauth-protected-resource, not necessarily this one.
+# The probe uses the loopback client identity regardless of the label; it
+# tests the scope, not the hosted client document.
+AS="${AS:-https://spaces-alpha.host.bsky.network}"
 # Read from the hosted client document rather than repeated here, because a
 # probe of a scope the plugin no longer asks for is worse than no probe at all.
 SCOPE=$(python3 -c "import json;print(json.load(open('$(dirname "$0")/../public/oauth/client-metadata.json'))['scope'])")

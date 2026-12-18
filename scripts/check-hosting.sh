@@ -6,16 +6,20 @@
 # something goes wrong, and you are returned with no session and no explanation.
 #
 # Usage: scripts/check-hosting.sh [origin]
-#   e.g. scripts/check-hosting.sh https://vault.brookie.blog
+#   e.g. scripts/check-hosting.sh https://cruftbox.com/atvault
+#
+# Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
+# The default origin keeps the client_id's path prefix (the fork is served
+# under /atvault/, not at a domain root), and the _lexicon lookup falls back
+# to nslookup where dig is not installed (Git Bash on Windows).
 set -uo pipefail
 
 ROOT="$(dirname "$0")/.."
 LOCAL="$ROOT/public/oauth/client-metadata.json"
 ORIGIN="${1:-$(python3 -c "
-import json,urllib.parse
+import json
 u=json.load(open('$LOCAL'))['client_id']
-p=urllib.parse.urlparse(u)
-print(f'{p.scheme}://{p.netloc}')
+print(u.removesuffix('/oauth/client-metadata.json'))
 ")}"
 
 META="$ORIGIN/oauth/client-metadata.json"
@@ -93,7 +97,11 @@ sys.path.insert(0,'$ROOT')
 nsid='blog.brookie.vault.space'
 print('.'.join(reversed(nsid.split('.')[:-1])))
 ")
-txt=$(dig +short TXT "_lexicon.$AUTHORITY" 2>/dev/null | tr -d '\"')
+if command -v dig >/dev/null 2>&1; then
+  txt=$(dig +short TXT "_lexicon.$AUTHORITY" 2>/dev/null | tr -d '\"')
+else
+  txt=$(nslookup -type=TXT "_lexicon.$AUTHORITY" 2>/dev/null | grep -o '"did=[^"]*"' | head -1 | tr -d '\"')
+fi
 if [ -z "$txt" ]; then
   warn "_lexicon.$AUTHORITY has no TXT record; lexicons will not resolve"
 else
