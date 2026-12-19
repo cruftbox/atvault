@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import type { SpaceBackend, WriteOp } from '../backend/types'
 import { blobCid } from '../model/cid'
 import { EAGER_BLOB_LIMIT, type DocumentRecord } from '../model/document'
@@ -15,6 +16,13 @@ export interface EngineOptions {
   onNotice?: (severity: 'info' | 'warn', message: string) => void
   /** Where sync state is written after every operation. */
   store?: StateStore
+  /**
+   * Which paths are synced at all (cruftbox fork; see CHANGES-FORK.md). A path
+   * it rejects is invisible in both directions: never listed, never pushed,
+   * never written locally. Omitted means every path, which is upstream's
+   * behaviour.
+   */
+  syncable?: (path: string) => boolean
 }
 
 /** A document known to exist remotely that we chose not to download. */
@@ -196,8 +204,17 @@ export class SyncEngine {
     return this.serialize(async () => {
       const rkey = this.docs.rkeyForPath(from)
       if (!rkey) return this.pushPathsLocked([to], true)
+      // Renamed to a path that does not sync: from the Space's point of view
+      // the document was deleted, and we watched it happen. Without the
+      // observed delete, the reconciler would restore the old path instead.
+      if (!this.syncs(to)) return this.reconcileOne({ rkey, observedDelete: true })
       await this.reconcileOne({ rkey, localPath: to, dirty: true })
     })
+  }
+
+  /** Whether a path is synced at all; see `EngineOptions.syncable`. */
+  private syncs(path: string): boolean {
+    return this.opts.syncable?.(path) ?? true
   }
 
   private async pullLocked(): Promise<boolean> {
@@ -242,6 +259,9 @@ export class SyncEngine {
     const claimedPaths = new Set<string>()
 
     for await (const remote of this.enumerate()) {
+      // A remote document at a path that does not sync counts as absent. If we
+      // were tracking it, the loop below then handles it as a remote delete.
+      if (!this.syncs(remote.path)) continue
       seen.add(remote.rkey)
       claimedPaths.add(remote.path)
       const known = this.docs.byRkey(remote.rkey)
@@ -260,7 +280,7 @@ export class SyncEngine {
     // Anything left on disk is a document the Space has never seen. Untracked
     // files pair by path, since they have no rkey yet.
     for (const path of await this.vault.list()) {
-      if (claimedPaths.has(path)) continue
+      if (claimedPaths.has(path) || !this.syncs(path)) continue
       await this.apply(reconcile(
         { local: await this.localFile(path), binary: !isTextDocument(path) },
         this.ctx(),
@@ -277,6 +297,7 @@ export class SyncEngine {
   private async pushPathsLocked(paths: string[], dirty: boolean): Promise<void> {
     this.forgetRemote()
     for (const path of paths) {
+      if (!this.syncs(path)) continue
       if (!(await this.vault.exists(path))) continue
       const rkey = this.docs.rkeyForPath(path)
       if (!rkey) {
@@ -460,6 +481,8 @@ export class SyncEngine {
       const doc = await this.remoteFor(args.rkey)
       if (doc) remote = doc
     }
+    // Never write a path that does not sync, whoever put it in the Space.
+    if (remote && !this.syncs(remote.path)) remote = undefined
 
     const path = args.localPath ?? base?.path ?? remote?.path
     const present = path !== undefined && (await this.vault.exists(path))

@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { Notice, Platform, Plugin, requestUrl, TFile, TFolder, type TAbstractFile } from 'obsidian'
 import { beginLogin, completeLogin, resumeLogin, sessionScope, signOut as oauthSignOut } from './auth/oauth'
 import { MemoryBackend } from './backend/memory'
@@ -15,6 +16,7 @@ import { AtVaultSettingTab } from './settings-tab'
 import { DEFAULT_SETTINGS, type AtVaultSettings } from './settings'
 import { emptyState, type SyncState } from './sync/state'
 import { HOSTED, loopback, OBSIDIAN_AUTH_ACTION, type ClientIdentity } from './auth/config'
+import { isSyncable } from './model/syncable'
 
 /**
  * The Obsidian side of atvault.
@@ -391,7 +393,7 @@ export default class AtVaultPlugin extends Plugin {
 			new ObsidianVault(this.app.vault),
 			backend,
 			this.host(),
-			{ device: this.atSettings.deviceName },
+			{ device: this.atSettings.deviceName, syncable: isSyncable },
 			state,
 		)
 

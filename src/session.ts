@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { describeError } from './backend/xrpc'
 import type { SpaceBackend } from './backend/types'
 import { isTextDocument } from './model/media'
@@ -76,6 +77,8 @@ export interface SessionOptions {
   /** Floor on how often edits are committed automatically. */
   minCommitMs?: number
   now?: () => Date
+  /** Which paths sync at all; passed to the engine. Omitted means every path. */
+  syncable?: (path: string) => boolean
 }
 
 /**
@@ -138,6 +141,7 @@ export class VaultSession {
       {
         device: opts.device,
         ...(opts.now ? { now: opts.now } : {}),
+        ...(opts.syncable ? { syncable: opts.syncable } : {}),
         onNotice: (severity, message) => this.announce(severity, message),
         // The engine saves its own state, after every operation it completes —
         // until this session is disposed. A save landing after that belongs to a
