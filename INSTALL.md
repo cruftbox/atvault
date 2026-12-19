@@ -119,7 +119,7 @@ account, so it will be in the list.
   Incremental sync over `listRepoOps`, naming a vault, the adaptive poll and the
   sync-state panel postdate that and are covered only by tests against a fake
   agent. Expect to find things.
-- **Publish the lexicons after editing them.** `_lexicon.vault.brookie.blog`
+- **Publish the lexicons after editing them.** `_lexicon.vault.cruftbox.com`
   resolves and the schemas are published, but publishing is a separate step from
   editing, so they drift. `scripts/check-hosting.sh` compares the two.
 - **Not in the community plugin store**, deliberately. Submitting something

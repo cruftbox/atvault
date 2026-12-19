@@ -1,16 +1,18 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 /**
  * Reverse-DNS authority for every lexicon this project defines, derived from
- * `vault.brookie.blog`.
+ * `vault.cruftbox.com`.
  *
- * Temporary. It is also load-bearing in a way a name usually is not: records are
+ * The cruftbox fork's own authority, replacing upstream's `blog.brookie.vault`
+ * (see CHANGES-FORK.md). It is load-bearing in a way a name usually is not: records are
  * written under it, and changing it orphans every record already written, with
  * no migration path. Anything published under the previous authority is already
  * unreachable.
  *
- * Resolution starts at DNS — `_lexicon.vault.brookie.blog` must carry a
+ * Resolution starts at DNS — `_lexicon.vault.cruftbox.com` must carry a
  * `did=` TXT record pointing at the repo holding these schemas.
  */
-const AUTHORITY = 'blog.brookie.vault'
+const AUTHORITY = 'com.cruftbox.vault'
 
 export const NSID_DOCUMENT = `${AUTHORITY}.document` as const
 

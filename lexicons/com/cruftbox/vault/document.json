@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "blog.brookie.vault.document",
+  "id": "com.cruftbox.vault.document",
   "defs": {
     "main": {
       "type": "record",

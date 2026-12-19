@@ -1,9 +1,10 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { describe, expect, it } from 'vitest'
 import { mapWrites, paginate, pullByRevision } from '../src/backend/spine'
 import type { DocumentRecord } from '../src/model/document'
 
 const record = (path: string): DocumentRecord => ({
-  $type: 'blog.brookie.vault.document',
+  $type: 'com.cruftbox.vault.document',
   path,
   contentType: 'text/markdown',
   createdAt: '2026-08-22T06:00:00.000Z',
@@ -69,7 +70,7 @@ describe('mapWrites', () => {
         { op: 'delete', rkey: 'r3', swapCid: null },
       ],
       'com.atproto.space.applyWrites',
-      'blog.brookie.vault.document',
+      'com.cruftbox.vault.document',
     )
 
     expect(out.map((w) => w['$type'])).toEqual([

@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { describe, expect, it } from 'vitest'
 import { backendFor, storageFor } from '../src/backend/select'
 import { PublicRepoBackend } from '../src/backend/public-repo'
@@ -6,7 +7,7 @@ import { DEFAULT_SETTINGS } from '../src/settings'
 
 const agent = { handle: async () => new Response('{}') } as never
 const DID = 'did:plc:gytmd6qtieop5agehwy3oajn'
-const SPACE = `at://${DID}/space/blog.brookie.vault.space/3kspacekey`
+const SPACE = `at://${DID}/space/com.cruftbox.vault.space/3kspacekey`
 
 describe('where a vault keeps its notes', () => {
   it('is nowhere, on a fresh install', () => {

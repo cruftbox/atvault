@@ -1,6 +1,7 @@
-import documentSchema from '../../lexicons/blog/brookie/vault/document.json'
-import infoSchema from '../../lexicons/blog/brookie/vault/info.json'
-import spaceSchema from '../../lexicons/blog/brookie/vault/space.json'
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
+import documentSchema from '../../lexicons/com/cruftbox/vault/document.json'
+import infoSchema from '../../lexicons/com/cruftbox/vault/info.json'
+import spaceSchema from '../../lexicons/com/cruftbox/vault/space.json'
 import { NSID_DOCUMENT, NSID_INFO, SPACE_TYPE } from './nsids'
 
 export const LEXICON_COLLECTION = 'com.atproto.lexicon.schema'
@@ -16,7 +17,7 @@ export const LEXICONS: Record<string, unknown> = {
  * The domain that must carry the DNS record, derived the way a resolver derives
  * it: drop the NSID's final segment, reverse what remains.
  *
- * `blog.brookie.vault.space` → `vault.brookie.blog`.
+ * `com.cruftbox.vault.space` → `vault.cruftbox.com`.
  */
 export function lexiconAuthorityDomain(nsid: string): string {
 	return nsid.split('.').slice(0, -1).reverse().join('.')

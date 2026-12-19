@@ -79,7 +79,7 @@ Deploy `public/` as-is, so that these URLs resolve:
 Any static host works. Then leave the development toggle off.
 
 Note that everything written this way lands in your real repo as public records
-under `blog.brookie.vault.document`. Use a test account first.
+under `com.cruftbox.vault.document`. Use a test account first.
 
 ## What none of this covers
 

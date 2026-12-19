@@ -5,7 +5,7 @@
   "redirect_uris": [
     "https://cruftbox.com/atvault/oauth/callback.html"
   ],
-  "scope": "atproto transition:generic space:blog.brookie.vault.space?collection=blog.brookie.vault.document&collection=blog.brookie.vault.info&manage=create",
+  "scope": "atproto transition:generic space:com.cruftbox.vault.space?collection=com.cruftbox.vault.document&collection=com.cruftbox.vault.info&manage=create",
   "grant_types": [
     "authorization_code",
     "refresh_token"

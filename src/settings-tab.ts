@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { App, Notice, Platform, PluginSettingTab, Setting } from 'obsidian'
 import { describeError } from './backend/xrpc'
 import { HandleSuggest } from './handle-suggest'
@@ -460,7 +461,7 @@ function since(at: number): string {
 	return `${Math.round(minutes / 60)}h ago`
 }
 
-/** `at://did:plc:xyz/space/blog.brookie.vault.space/3kabc` reads better as its key. */
+/** `at://did:plc:xyz/space/com.cruftbox.vault.space/3kabc` reads better as its key. */
 function shortSpace(uri: string): string {
 	const parts = uri.split('/')
 	return parts.length > 1 ? `${parts[parts.length - 2]} · ${parts[parts.length - 1]}` : uri

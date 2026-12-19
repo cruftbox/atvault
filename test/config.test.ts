@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { describe, expect, it } from 'vitest'
 import { loopback, SCOPE } from '../src/auth/config'
 
@@ -41,7 +42,7 @@ describe('space scope', () => {
   it('declares the name record in the space type, so a host resolves it as ours', async () => {
     const { LEXICONS } = await import('../src/model/lexicons')
     const { NSID_INFO } = await import('../src/model/nsids')
-    const space = LEXICONS['blog.brookie.vault.space'] as { defs: { main: { collections: string[] } } }
+    const space = LEXICONS['com.cruftbox.vault.space'] as { defs: { main: { collections: string[] } } }
     expect(space.defs.main.collections).toContain(NSID_INFO)
     expect(LEXICONS[NSID_INFO]).toBeDefined()
   })
@@ -136,15 +137,15 @@ describe('lexicon resolution', () => {
   it('derives the authority domain the way a resolver does', async () => {
     const { lexiconAuthorityDomain } = await import('../src/model/lexicons')
     // Drop the final segment, reverse the rest.
-    expect(lexiconAuthorityDomain('blog.brookie.vault.space')).toBe('vault.brookie.blog')
-    expect(lexiconAuthorityDomain('blog.brookie.vault.document')).toBe('vault.brookie.blog')
+    expect(lexiconAuthorityDomain('com.cruftbox.vault.space')).toBe('vault.cruftbox.com')
+    expect(lexiconAuthorityDomain('com.cruftbox.vault.document')).toBe('vault.cruftbox.com')
     expect(lexiconAuthorityDomain('com.atmoboards.forum')).toBe('atmoboards.com')
   })
 
   it('names the exact DNS record a resolver looks for', async () => {
     const { requiredDnsRecord } = await import('../src/model/lexicons')
-    expect(requiredDnsRecord('blog.brookie.vault.space', 'did:plc:abc')).toEqual({
-      name: '_lexicon.vault.brookie.blog',
+    expect(requiredDnsRecord('com.cruftbox.vault.space', 'did:plc:abc')).toEqual({
+      name: '_lexicon.vault.cruftbox.com',
       type: 'TXT',
       value: 'did=did:plc:abc',
     })

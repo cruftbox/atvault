@@ -91,7 +91,7 @@ separate, and the public repo is something a person asks for, in a settings pane
 that says what it means. There is no `Storage` value for "unset": a vault with
 nowhere chosen never reaches the code that builds a backend.
 
-**Substrate.** atproto Spaces. The space *type* is ours (`blog.brookie.vault.space`) and
+**Substrate.** atproto Spaces. The space *type* is ours (`com.cruftbox.vault.space`) and
 is the OAuth consent boundary; `com.atproto.simplespace` is the separate
 *management* implementation every PDS must support, which is what saves us from
 operating a space service. Policy is `member-list`, app access `open`. Everything sits behind a
@@ -255,7 +255,7 @@ recovery as things stand.
 read-only mode. Editing a note in a space you cannot write to forks it: the file
 stops tracking the remote and becomes yours. We never revert someone's typing.
 
-**Space scope.** `space:blog.brookie.vault.space?collection=blog.brookie.vault.document&collection=blog.brookie.vault.info&manage=create`.
+**Space scope.** `space:com.cruftbox.vault.space?collection=com.cruftbox.vault.document&collection=com.cruftbox.vault.info&manage=create`.
 The omissions are the point: `authority` defaults to `self` (the user's own DID,
 which is what a personal vault is — `authority=*` reaches spaces anchored on
 anyone and earns a consent-screen warning), `skey` already defaults to `*`, and
@@ -321,8 +321,8 @@ whole point of using one.
 
 ## Open
 
-- Records are published under `blog.brookie.vault.*`, which assumes control of
-  `vault.brookie.blog` and a `_lexicon` DNS TXT record on it. Nothing resolves lexicons
+- Records are published under `com.cruftbox.vault.*`, which assumes control of
+  `vault.cruftbox.com` and a `_lexicon` DNS TXT record on it. Nothing resolves lexicons
   yet, so this is not blocking, but it will be before anyone else's client can
   read the Space.
 - **Verified live, in part.** Sign-in and sync have run against a real PDS and
@@ -331,7 +331,7 @@ whole point of using one.
   only by tests against a fake agent, which prove the request shapes and nothing
   about whether a real server accepts them. `scripts/check-hosting.sh` checks the
   parts that fail silently rather than loudly.
-- **`vault.brookie.blog` needs somewhere to point.** The `_lexicon` TXT record
+- **`vault.cruftbox.com` needs somewhere to point.** The `_lexicon` TXT record
   exists and resolves, and the schemas are published — but nothing is deployed
   there yet, so the client document and callback page are not served.
   Desktop can avoid this with the loopback development client. A phone cannot:

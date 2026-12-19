@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "blog.brookie.vault.space",
+  "id": "com.cruftbox.vault.space",
   "defs": {
     "main": {
       "type": "space",
@@ -8,8 +8,8 @@
       "key": "tid",
       "name": "atvault Vault",
       "collections": [
-        "blog.brookie.vault.document",
-        "blog.brookie.vault.info"
+        "com.cruftbox.vault.document",
+        "com.cruftbox.vault.info"
       ]
     }
   }

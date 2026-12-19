@@ -94,7 +94,7 @@ done
 AUTHORITY=$(python3 -c "
 import json,sys
 sys.path.insert(0,'$ROOT')
-nsid='blog.brookie.vault.space'
+nsid='com.cruftbox.vault.space'
 print('.'.join(reversed(nsid.split('.')[:-1])))
 ")
 if command -v dig >/dev/null 2>&1; then
