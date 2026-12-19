@@ -1,5 +1,8 @@
 # Build a release BRAT and Obsidian can install from.
 #
+# Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
+# Releases also carry LICENSE and NOTICE (Apache-2.0 section 4(a) and 4(d)).
+#
 # An Obsidian plugin is installed as three loose files in a folder, not as a
 # repository — so a release has to carry the built `main.js` alongside the
 # manifest, and the tag has to match the manifest's version or Obsidian will
@@ -56,4 +59,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes \
-            main.js manifest.json styles.css versions.json
+            main.js manifest.json styles.css versions.json LICENSE NOTICE
