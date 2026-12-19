@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { emptyState, type SyncState } from './sync/state'
 
 export interface AtVaultSettings {
@@ -5,7 +6,7 @@ export interface AtVaultSettings {
 	 *  own storage — never here. */
 	did: string | null
 	handle: string | null
-	/** Space this vault is bound to, as `at://{did}/space/{type}/{skey}`. */
+	/** Space this vault is bound to, as `at:space/{did}/{type}/{skey}` (the beta space-ref form). */
 	spaceUri: string | null
 	/**
 	 * Publish to the user's public repo instead of a space, having been asked.

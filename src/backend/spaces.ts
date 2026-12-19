@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import type { BlobRef, DocumentRecord, RemoteDoc } from '../model/document'
 import { NSID_DOCUMENT, NSID_INFO } from '../model/nsids'
 import { mapWrites, paginate, pullByRevision } from './spine'
@@ -239,30 +240,36 @@ export async function listVaultSpaces(agent: AuthedHandler, did: string, spaceTy
 	const out: SpaceSummary[] = []
 	let cursor: string | undefined
 	do {
-		const data = await rpc.get<{ cursor?: string; spaces: SpaceSummary[] }>(
+		// Beta shape (cruftbox fork): filters are `spaceType` and `spaceDid`, and
+		// each entry names its space as `space`, not `uri`.
+		const data = await rpc.get<{ cursor?: string; spaces: { space: string }[] }>(
 			'com.atproto.space.listSpaces',
-			{ type: spaceType, did, limit: 100, cursor },
+			{ spaceType, spaceDid: did, limit: 100, cursor },
 		)
-		out.push(...data.spaces)
+		out.push(...data.spaces.map((s) => ({ uri: s.space })))
 		cursor = data.cursor
 	} while (cursor)
 	return out
 }
 
 /**
- * `com.atproto.simplespace` is the management implementation every PDS must
- * support, so creating a space needs no service of our own. The space *type* is
- * ours, and doubles as the OAuth consent boundary.
+ * Every PDS implements space creation, so it needs no service of our own. The
+ * space *type* is ours, and doubles as the OAuth consent boundary.
+ *
+ * Beta shape (cruftbox fork): `com.atproto.space.createSpace` replaced the
+ * alpha's `com.atproto.simplespace.createSpace`. It takes `spaceType` and a
+ * policy, and returns the new space as `space`. The policy is personalspace:
+ * readable only by the space authority and the apps it authorizes, which is one
+ * person's vault on several devices.
  */
 export async function createVaultSpace(agent: AuthedHandler, spaceType: string, skey?: string): Promise<string> {
 	const rpc = new Xrpc(agent)
-	const res = await rpc.post<{ uri: string }>('com.atproto.simplespace.createSpace', {
-		type: spaceType,
+	const res = await rpc.post<{ space: string }>('com.atproto.space.createSpace', {
+		spaceType,
 		...(skey ? { skey } : {}),
-		policy: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
-		appAccess: { $type: 'com.atproto.simplespace.defs#open' },
+		policy: { $type: 'com.atproto.personalspace.policy' },
 	})
-	return res.uri
+	return res.space
 }
 
 /** What a vault is called, as it is stored in the space. */

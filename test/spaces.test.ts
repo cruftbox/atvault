@@ -1,3 +1,4 @@
+// Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   createVaultSpace, listVaultSpaces, readVaultInfo, SpacesBackend, writeVaultInfo,
@@ -6,7 +7,7 @@ import { NSID_DOCUMENT, NSID_INFO, SPACE_TYPE } from '../src/model/nsids'
 import type { DocumentRecord } from '../src/model/document'
 
 const DID = 'did:plc:gytmd6qtieop5agehwy3oajn'
-const SPACE = `at://${DID}/space/${SPACE_TYPE}/3kspacekey`
+const SPACE = `at:space/${DID}/${SPACE_TYPE}/3kspacekey`
 
 class FakeAgent {
   calls: { pathname: string; init: RequestInit }[] = []
@@ -226,21 +227,24 @@ describe('SpacesBackend', () => {
 describe('space management', () => {
   it('lists only spaces of our own type', async () => {
     const agent = new FakeAgent()
-    agent.responses['com.atproto.space.listSpaces'] = { spaces: [{ uri: SPACE }] }
+    agent.responses['com.atproto.space.listSpaces'] = { spaces: [{ space: SPACE, spaceRev: '3kabc' }] }
 
     expect(await listVaultSpaces(agent, DID, SPACE_TYPE)).toEqual([{ uri: SPACE }])
-    expect(agent.paramsOf('com.atproto.space.listSpaces').get('type')).toBe(SPACE_TYPE)
+    const p = agent.paramsOf('com.atproto.space.listSpaces')
+    expect(p.get('spaceType')).toBe(SPACE_TYPE)
+    expect(p.get('spaceDid')).toBe(DID)
+    expect(p.has('type')).toBe(false)
+    expect(p.has('did')).toBe(false)
   })
 
-  it('creates a member-list space through the mandatory management implementation', async () => {
+  it('creates a personal space with the beta createSpace', async () => {
     const agent = new FakeAgent()
-    agent.responses['com.atproto.simplespace.createSpace'] = { uri: SPACE }
+    agent.responses['com.atproto.space.createSpace'] = { space: SPACE }
 
     expect(await createVaultSpace(agent, SPACE_TYPE)).toBe(SPACE)
-    const body = agent.bodyOf('com.atproto.simplespace.createSpace')
-    expect(body.type).toBe(SPACE_TYPE)
-    expect(body.policy.$type).toBe('com.atproto.simplespace.defs#memberListPolicy')
-    expect(body.appAccess.$type).toBe('com.atproto.simplespace.defs#open')
+    const body = agent.bodyOf('com.atproto.space.createSpace')
+    expect(body).toEqual({ spaceType: SPACE_TYPE, policy: { $type: 'com.atproto.personalspace.policy' } })
+    expect(agent.calls.some((c) => c.pathname.includes('simplespace'))).toBe(false)
   })
 })
 

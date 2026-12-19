@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS } from '../src/settings'
 
 const agent = { handle: async () => new Response('{}') } as never
 const DID = 'did:plc:gytmd6qtieop5agehwy3oajn'
-const SPACE = `at://${DID}/space/com.cruftbox.vault.space/3kspacekey`
+const SPACE = `at:space/${DID}/com.cruftbox.vault.space/3kspacekey`
 
 describe('where a vault keeps its notes', () => {
   it('is nowhere, on a fresh install', () => {
