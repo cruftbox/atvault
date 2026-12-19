@@ -11,7 +11,8 @@
 # Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md.
 # The default origin keeps the client_id's path prefix (the fork is served
 # under /atvault/, not at a domain root), and the _lexicon lookup falls back
-# to nslookup where dig is not installed (Git Bash on Windows).
+# to nslookup where dig is not installed (Git Bash on Windows). Lexicon files
+# are read as UTF-8 explicitly; Windows Python otherwise defaults to cp1252.
 set -uo pipefail
 
 ROOT="$(dirname "$0")/.."
@@ -132,7 +133,7 @@ except Exception:
 
 drift = False
 for path in sorted((root / 'lexicons').rglob('*.json')):
-    local = json.loads(path.read_text())
+    local = json.loads(path.read_text(encoding="utf-8"))
     nsid = local['id']
     if nsid not in recs:
         print(f"  FAIL  {nsid} is not published"); drift = True
