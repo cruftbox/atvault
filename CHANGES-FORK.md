@@ -93,6 +93,7 @@ the beta itself, prefer its version of these two functions.
   "Substrate" decision (beta API, personalspace policy), a new "Only notes
   sync" decision, and the vault-name paragraph. Expect merge conflicts there.
 - `DEPLOY-CRUFTBOX.md` (new): the deployment checklist and its results.
+- `docs/images/` (new): the two screenshots shown under "The idea" in the README.
 
 ## Change notices (Apache-2.0 section 4(b))
 

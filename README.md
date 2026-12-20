@@ -56,6 +56,13 @@ A note is a record. `Books/The Dispossessed.md` is not a file; it is a record
 whose `path` field happens to look like one. Folders are a projection of those
 strings, which is why the protocol never has to know what a folder is.
 
+<p align="center">
+  <img src="docs/images/atvault-desktop.png" alt="A note in Obsidian on Windows" height="400">
+  <img src="docs/images/atvault-phone.jpg" alt="The same note in Obsidian on iPhone" height="400">
+</p>
+
+<p align="center"><em>The same note on Windows and on iPhone, synced through a Space.</em></p>
+
 ## Using it
 
 Install through [BRAT](https://github.com/TfTHacker/obsidian42-brat), or copy
