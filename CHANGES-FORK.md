@@ -80,6 +80,9 @@ the beta itself, prefer its version of these two functions.
 
 ## Release and docs
 
+- `manifest.json`: `name` is `atvault (cruftbox fork)`, `author` is `cruftbox`,
+  `authorUrl` is this repository; `id` stays `atvault`. Upstream's author is
+  credited in `NOTICE`, the README and this file.
 - `manifest.json` and `versions.json`: versions `0.0.7-cruftbox.N`. After
   merging upstream version X, start again at `X-cruftbox.1`. Never push
   upstream's tags to this repo: BRAT installs the highest semver tag, and an

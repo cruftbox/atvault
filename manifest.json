@@ -1,10 +1,10 @@
 {
   "id": "atvault",
-  "name": "atvault",
+  "name": "atvault (cruftbox fork)",
   "version": "0.0.7-cruftbox.2",
   "minAppVersion": "1.5.0",
   "description": "Your notes live in an atproto Space. Obsidian is one client for it.",
-  "author": "brooke",
+  "author": "cruftbox",
   "isDesktopOnly": false,
-  "authorUrl": "https://brookie.blog"
+  "authorUrl": "https://github.com/cruftbox/atvault"
 }
