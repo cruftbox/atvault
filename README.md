@@ -1,8 +1,12 @@
 <!-- Modified by Michael Pusateri for the cruftbox fork, 2026. See CHANGES-FORK.md. -->
 # atvault
 
-[github.com/cruftbox/atvault](https://github.com/cruftbox/atvault), a fork of
-[github.com/abcbrookie/atvault](https://github.com/abcbrookie/atvault). Differences are listed in `CHANGES-FORK.md`.
+This is a fork of [abcbrookie/atvault](https://github.com/abcbrookie/atvault),
+originally written by [abcbrookie](https://github.com/abcbrookie/). The original
+was built against the atproto Spaces alpha. This fork updates it to work with
+the Spaces public beta, which made small changes to the API: creating and
+listing spaces now use different method names, parameters and responses. Every
+difference from the original is listed in `CHANGES-FORK.md`.
 
 Your notes live in an atproto Space. Obsidian is one client for it.
 
