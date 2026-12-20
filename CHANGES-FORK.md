@@ -86,7 +86,9 @@ the beta itself, prefer its version of these two functions.
   upstream tag outranks the fork's.
 - `.github/workflows/release.yml`: releases also attach `LICENSE` and `NOTICE`.
 - `README.md`, `INSTALL.md`, `TESTING.md`: point at this repo and
-  cruftbox.com.
+  cruftbox.com. `README.md` also describes the fork: the status table, the
+  "Substrate" decision (beta API, personalspace policy), a new "Only notes
+  sync" decision, and the vault-name paragraph. Expect merge conflicts there.
 - `DEPLOY-CRUFTBOX.md` (new): the deployment checklist and its results.
 
 ## Change notices (Apache-2.0 section 4(b))

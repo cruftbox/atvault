@@ -65,12 +65,13 @@ plugin loads inert and reports "not connected".
 | Obsidian vault adapter and plugin entry | done |
 | `PublicRepoBackend` over `com.atproto.repo.*` | done |
 | OAuth via `@atcute/oauth-browser-client` | done, works against a live PDS |
-| `SpacesBackend` over `com.atproto.space.*` | done, works against a live PDS |
+| `SpacesBackend` over `com.atproto.space.*` | done; this fork ports it to the Spaces public beta, and creating a space, publishing and pulling work live |
 | Incremental sync over `listRepoOps` | done, untested against a live PDS |
-| Attachments as blobs | done, untested against a live PDS |
-| Lazy fetch for large attachments | done, untested against a live PDS |
+| Sync only `.md` and `.txt` (this fork) | done; other files stay local |
+| Attachments as blobs | done; in this fork only `.txt` uses it |
+| Lazy fetch for large attachments | done; in this fork only applies to `.txt` over 5 MB |
 | Inline-to-blob spill for large text | schema only |
-| Naming a vault | done, untested — needs its lexicon published |
+| Naming a vault | done; lexicon published under `com.cruftbox.vault.info` |
 | Sync-state UI | done |
 | Sharing a vault | not started |
 | Mount points and migration | not started |
@@ -92,12 +93,15 @@ that says what it means. There is no `Storage` value for "unset": a vault with
 nowhere chosen never reaches the code that builds a backend.
 
 **Substrate.** atproto Spaces. The space *type* is ours (`com.cruftbox.vault.space`) and
-is the OAuth consent boundary; `com.atproto.simplespace` is the separate
-*management* implementation every PDS must support, which is what saves us from
-operating a space service. Policy is `member-list`, app access `open`. Everything sits behind a
-`SpaceBackend` port with two implementations: plain public repo records, which
-work on any PDS today and are world-readable, and Spaces, which are alpha and
-gated. "Anyone can use it daily" is only true today via the first one.
+is the OAuth consent boundary. Every PDS implements space management
+(`com.atproto.space.createSpace` and friends), which is what saves us from
+operating a space service. In this fork, new spaces use
+`com.atproto.personalspace.policy`: readable only by the space's owner and the
+apps they authorize, which is one person's vault on several devices. Everything
+sits behind a `SpaceBackend` port with two implementations: plain public repo
+records, which work on any PDS and are world-readable, and Spaces, in public beta
+since 2026-12-01. Upstream was written against the Spaces alpha; this fork's
+changes for the beta are listed in `CHANGES-FORK.md`.
 
 **Shape.** Four seams, and everything is arranged around them. `VaultPort` is
 the working copy, `SpaceBackend` is the Space, `SessionHost` is whatever is
@@ -134,6 +138,13 @@ nothing is bound — a second device needs it, since there the Space is the thin
 that already exists — and after that only behind a warning that says plainly
 what it will do. Wanting a second Space is answered with a second Obsidian
 vault, not a dropdown.
+
+**Only notes sync (this fork).** Only `.md` and `.txt` files sync. Everything
+else in the vault, including images, PDFs and Word documents, stays on the device
+where it was added and is invisible to the sync engine in both directions.
+Renaming a synced note to another file type removes it from the Space; renaming
+it back publishes it again. The attachment handling below still applies to
+`.txt` files, which are stored as blobs, and is otherwise unused here.
 
 **Attachments.** Any file that is not Markdown is bytes in a blob, and its
 identity is that blob's CID — CIDv1, raw, sha-256, which the plugin computes
@@ -289,7 +300,7 @@ accidental `node:crypto` import is a build error rather than a crash on someone'
 phone.
 
 **A vault's name lives in the vault.** The protocol gives a space no name of its
-own: `simplespace` config carries only policy and app access, and the `name` in a
+own: a space's policy carries no name, and the `name` in a
 space type declaration names the *type*, so every atvault space would read alike
 — which is exactly why several of them are indistinguishable in a list. The name
 is therefore a singleton record inside the space itself, not a note-to-self in
