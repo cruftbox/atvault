@@ -8,6 +8,37 @@ the Spaces public beta, which made small changes to the API: creating and
 listing spaces now use different method names, parameters and responses. Every
 difference from the original is listed in `CHANGES-FORK.md`.
 
+## Running your own copy
+
+This build is wired to the fork author's infrastructure. Signing in goes through
+an OAuth client hosted at `https://cruftbox.com/atvault/`, and every record and
+space type is named under `com.cruftbox.vault.*`, whose schemas resolve through
+DNS on `cruftbox.com`. Used unchanged, your notes would depend on a domain and
+schemas you do not control. To run your own copy you need:
+
+1. **A domain where you can host static files over HTTPS** with a real
+   certificate. Change `HOSTED` in `src/auth/config.ts`, and `client_id`,
+   `client_uri` and `redirect_uris` in `public/oauth/client-metadata.json`, to
+   your URLs. Deploy `public/` so that `client-metadata.json` is served as
+   `application/json` at exactly the URL in its own `client_id`. A test fails if
+   the code and the metadata disagree.
+2. **Your own schema authority.** Change `AUTHORITY` in `src/model/nsids.ts` to
+   a reversed domain you control, rename the files under `lexicons/` to match
+   (only their `id` and the space type's `collections` change), and update the
+   `scope` in `public/oauth/client-metadata.json`. The tests check that the
+   scope and the code agree.
+3. **Proof that the authority is yours.** Add a DNS TXT record at
+   `_lexicon.<authority domain>` containing `did=<your DID>`, then publish the
+   schemas to your account with
+   `ATP_PASSWORD=<app-password> node scripts/publish-lexicons.mjs <your handle>`.
+   The script prints the exact record it expects.
+4. **A PDS that supports the Spaces public beta.** Run
+   `AS=<your authorization server> scripts/probe-scope.sh` to check that it
+   accepts the permission scope, and `scripts/check-hosting.sh <your origin>` to
+   check the hosting, DNS record and published schemas together.
+5. **Your own releases.** Build from your own repository and install with BRAT
+   from there, as described in [INSTALL.md](INSTALL.md).
+
 Your notes live in an atproto Space. Obsidian is one client for it.
 
 ## The idea

@@ -84,8 +84,9 @@ from a GitHub repository, and works on iOS and Android where copying files by
 hand mostly does not.
 
 1. Community plugins → Browse → install **BRAT** → enable.
-2. BRAT settings, **Add beta plugin**, paste `https://github.com/cruftbox/atvault`. The repo is private,
-   so BRAT also needs a GitHub token with read access to it.
+2. BRAT settings, **Add beta plugin**, paste the repository URL, such as
+   `https://github.com/cruftbox/atvault`. If the repository is private, BRAT also
+   needs a GitHub token with read access to it.
 3. Enable **atvault** in Community plugins.
 
 BRAT will offer updates as new releases are tagged.
